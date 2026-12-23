@@ -151,6 +151,13 @@ type VMImportDisk struct {
 	Name string `json:"name"`
 }
 
+// VMImportNetwork names a network of the created VMInstance.
+type VMImportNetwork struct {
+	// Name of the VirtualPrivateCloud.
+	// +kubebuilder:validation:MinLength=1
+	Name string `json:"name"`
+}
+
 // VMImportRequest names one source VM to import and what to call the result.
 type VMImportRequest struct {
 	// ID is the VM's managed-object reference in the source inventory
@@ -195,6 +202,14 @@ type VMImportRequest struct {
 	// +listType=map
 	// +listMapKey=id
 	Disks []VMImportDisk `json:"disks,omitempty"`
+
+	// Networks the created VMInstance is attached to, the same as its own
+	// `networks`. Empty is the default network. On the cozyplane networking
+	// variant the network of a VM cannot change after it is created, so it
+	// has to be named here.
+	// +optional
+	// +listType=atomic
+	Networks []VMImportNetwork `json:"networks,omitempty"`
 }
 
 // VMImportTaskSpec describes a one-shot import of one or more VMs.

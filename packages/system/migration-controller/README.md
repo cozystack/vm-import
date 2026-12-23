@@ -84,6 +84,16 @@ To name the disks yourself, list all of them. The IDs are in the source's invent
       name: web-01-data
 ```
 
+`networks` attaches the created `VMInstance` to VPCs, the same as its own `networks`. Without it the VM joins the default network. On the cozyplane networking variant a VM's network cannot change after it is created, so name it in the task:
+
+```yaml
+  vms:
+  - id: vm-1234
+    name: web-01
+    networks:
+    - name: backend
+```
+
 ### Cold and warm import
 
 `spec.mode: Cold`, the default, shuts the source VM down and copies its disks. With `spec.cutoverAt` the task stays `Scheduled` until that time and does not touch the source VM.

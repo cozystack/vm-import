@@ -185,6 +185,25 @@ spec:
                       maxLength: 46
                       pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
                       type: string
+                    networks:
+                      description: |-
+                        Networks the created VMInstance is attached to, the same as its own
+                        `networks`. Empty is the default network. On the cozyplane networking
+                        variant the network of a VM cannot change after it is created, so it
+                        has to be named here.
+                      items:
+                        description: VMImportNetwork names a network of the created
+                          VMInstance.
+                        properties:
+                          name:
+                            description: Name of the VirtualPrivateCloud.
+                            minLength: 1
+                            type: string
+                        required:
+                        - name
+                        type: object
+                      type: array
+                      x-kubernetes-list-type: atomic
                   required:
                   - id
                   type: object

@@ -855,6 +855,14 @@ func (r *VMImportTaskReconciler) createVMInstance(
 	// default profile, whose minimum memory rejects a smaller source VM.
 	spec["instanceProfile"] = req.InstanceProfile
 
+	if len(req.Networks) > 0 {
+		networks := make([]any, 0, len(req.Networks))
+		for _, network := range req.Networks {
+			networks = append(networks, map[string]any{"name": network.Name})
+		}
+		spec["networks"] = networks
+	}
+
 	// Carry the source's boot mode across. Without it a UEFI guest is rendered
 	// with the profile's default bootloader and does not boot.
 	if fw := sourceFirmware(vm); fw != nil {
