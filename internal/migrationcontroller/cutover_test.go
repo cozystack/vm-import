@@ -134,3 +134,18 @@ func TestEncodeInventory(t *testing.T) {
 		t.Fatalf("cut list has %d VMs, err = %v", len(got), err)
 	}
 }
+
+func TestPlanCriticalConditionIgnoresMapsStillSettling(t *testing.T) {
+	condition := func(name string) any {
+		return map[string]any{"type": name, "status": "True", "category": "Critical", "message": "m"}
+	}
+	plan := func(conditions ...any) *unstructured.Unstructured {
+		return &unstructured.Unstructured{Object: map[string]any{"status": map[string]any{"conditions": conditions}}}
+	}
+	if got := planCriticalCondition(plan(condition("NetworkMapNotReady"), condition("StorageMapNotReady"))); got != "" {
+		t.Errorf("maps still settling fail the plan: %q", got)
+	}
+	if got := planCriticalCondition(plan(condition("StorageMapNotReady"), condition("VDDKInvalid"))); got != "VDDKInvalid: m" {
+		t.Errorf("critical = %q", got)
+	}
+}

@@ -445,6 +445,11 @@ func planCriticalCondition(plan *unstructured.Unstructured) string {
 		if strings.Contains(ctype, "NotMapped") {
 			continue
 		}
+		// The task creates the maps right before the Plan, so Forklift may
+		// validate the Plan first. Both conditions clear on their own.
+		if ctype == "NetworkMapNotReady" || ctype == "StorageMapNotReady" {
+			continue
+		}
 		critical = append(critical, fmt.Sprintf("%s: %s", ctype, message))
 	}
 	if len(critical) == 0 {
