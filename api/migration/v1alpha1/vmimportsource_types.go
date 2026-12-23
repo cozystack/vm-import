@@ -36,6 +36,8 @@ const (
 const (
 	// ReasonConnected means the provider endpoint answered an authenticated call.
 	ReasonConnected = "Connected"
+	// ReasonConnecting means the connection has not been tested yet.
+	ReasonConnecting = "Connecting"
 	// ReasonConnectionFailed means the endpoint was unreachable or rejected the credentials.
 	ReasonConnectionFailed = "ConnectionFailed"
 	// ReasonCredentialsMissing means the credentials Secret could not be projected.

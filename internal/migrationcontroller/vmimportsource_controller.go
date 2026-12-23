@@ -377,7 +377,7 @@ func (r *VMImportSourceReconciler) providerVerdict(ctx context.Context, src *mig
 	provider := newObject(providerGVK)
 	err := r.Get(ctx, types.NamespacedName{Namespace: src.Namespace, Name: sourceProviderName(src.Name)}, provider)
 	if apierrors.IsNotFound(err) {
-		return false, migrationv1alpha1.ReasonConnectionFailed, "the Forklift Provider has not been created yet", nil
+		return false, migrationv1alpha1.ReasonConnecting, "the Forklift Provider has not been created yet", nil
 	}
 	if err != nil {
 		if meta.IsNoMatchError(err) {
@@ -410,7 +410,7 @@ func (r *VMImportSourceReconciler) providerVerdict(ctx context.Context, src *mig
 	if len(critical) > 0 {
 		return false, migrationv1alpha1.ReasonConnectionFailed, strings.Join(critical, "; "), nil
 	}
-	return false, migrationv1alpha1.ReasonConnectionFailed, "waiting for Forklift to test the connection", nil
+	return false, migrationv1alpha1.ReasonConnecting, "waiting for Forklift to test the connection", nil
 }
 
 func (r *VMImportSourceReconciler) fail(ctx context.Context, src *migrationv1alpha1.VMImportSource, reason, message string) (ctrl.Result, error) {
