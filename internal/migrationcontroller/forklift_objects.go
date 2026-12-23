@@ -203,6 +203,10 @@ func (r *VMImportTaskReconciler) createPlan(
 			},
 		},
 	}
+	if isWarm(task) {
+		spec["type"] = forkliftTypeWarm
+		spec["warm"] = true
+	}
 	if err := unstructured.SetNestedMap(obj.Object, spec, "spec"); err != nil {
 		return err
 	}
@@ -222,7 +226,7 @@ func (r *VMImportTaskReconciler) ensureMigration(
 	existing := newObject(migrationGVK)
 	err := r.Get(ctx, types.NamespacedName{Namespace: task.Namespace, Name: plan}, existing)
 	if err == nil {
-		return existing, nil
+		return existing, r.syncCutover(ctx, task, existing)
 	}
 	if !apierrors.IsNotFound(err) {
 		return nil, err
@@ -239,6 +243,9 @@ func (r *VMImportTaskReconciler) ensureMigration(
 			"name":      plan,
 			"namespace": task.Namespace,
 		},
+	}
+	if cutover := cutoverValue(task); cutover != "" {
+		spec["cutover"] = cutover
 	}
 	if err := unstructured.SetNestedMap(obj.Object, spec, "spec"); err != nil {
 		return nil, err
@@ -368,28 +375,35 @@ func (r *VMImportTaskReconciler) sourceTopology(
 	src *migrationv1alpha1.VMImportSource,
 	req *migrationv1alpha1.VMImportRequest,
 ) (networks, datastores []string, err error) {
-	if r.Inventory == nil {
-		return nil, nil, fmt.Errorf("no inventory client configured; the network and storage maps cannot be built")
-	}
-
-	// The inventory addresses providers by UID, so the Provider object this
-	// task's Source produced has to be read for it.
-	provider := newObject(providerGVK)
-	if err := r.Get(ctx, types.NamespacedName{
-		Namespace: task.Namespace, Name: sourceProviderName(src.Name),
-	}, provider); err != nil {
-		return nil, nil, err
-	}
-	uid := string(provider.GetUID())
-	if uid == "" {
-		return nil, nil, fmt.Errorf("source Provider %s/%s has no UID yet", task.Namespace, sourceProviderName(src.Name))
-	}
-
-	vm, err := r.Inventory.VM(ctx, uid, req.ID)
+	vm, err := r.inventoryVM(ctx, task, req.ID)
 	if err != nil {
 		return nil, nil, err
 	}
 	return vm.networkIDs(), vm.datastoreIDs(), nil
+}
+
+// inventoryVM reads one VM of the task's source from Forklift's inventory.
+func (r *VMImportTaskReconciler) inventoryVM(
+	ctx context.Context,
+	task *migrationv1alpha1.VMImportTask,
+	vmID string,
+) (*inventoryVM, error) {
+	if r.Inventory == nil {
+		return nil, fmt.Errorf("no inventory client configured; the source VM cannot be read")
+	}
+
+	// The inventory addresses providers by UID, so the Provider object this
+	// task's Source produced has to be read for it.
+	name := sourceProviderName(task.Spec.SourceRef.Name)
+	provider := newObject(providerGVK)
+	if err := r.Get(ctx, types.NamespacedName{Namespace: task.Namespace, Name: name}, provider); err != nil {
+		return nil, err
+	}
+	uid := string(provider.GetUID())
+	if uid == "" {
+		return nil, fmt.Errorf("source Provider %s/%s has no UID yet", task.Namespace, name)
+	}
+	return r.Inventory.VM(ctx, uid, vmID)
 }
 
 func hasSourceID(entries []any, id string) bool {

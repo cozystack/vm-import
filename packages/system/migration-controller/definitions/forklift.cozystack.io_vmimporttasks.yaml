@@ -65,6 +65,23 @@ spec:
             description: VMImportTaskSpec describes a one-shot import of one or more
               VMs.
             properties:
+              cutoverAt:
+                description: |-
+                  CutoverAt is when the source VMs are shut down. It can be changed until
+                  that moment. A cold import without it starts at once. A warm import
+                  without it keeps copying changes until it is set.
+                format: date-time
+                type: string
+              mode:
+                default: Cold
+                description: Mode is Cold or Warm.
+                enum:
+                - Cold
+                - Warm
+                type: string
+                x-kubernetes-validations:
+                - message: mode is immutable
+                  rule: self == oldSelf
               sourceRef:
                 description: |-
                   SourceRef names the VMImportSource to import from. It must live in this
@@ -102,6 +119,35 @@ spec:
                   description: VMImportRequest names one source VM to import and what
                     to call the result.
                   properties:
+                    disks:
+                      description: |-
+                        Disks names the VMDisk of every source disk. Either all disks of the VM
+                        are listed or none: a partial list fails the VM before anything is
+                        copied. Without it disks are named `<name>-disk-<i>`.
+                      items:
+                        description: VMImportDisk names the VMDisk one source disk
+                          becomes.
+                        properties:
+                          id:
+                            description: ID is the disk's device key in the source
+                              inventory, e.g. `2000`.
+                            minLength: 1
+                            type: string
+                          name:
+                            description: |-
+                              Name is the name of the VMDisk to create. Capped at 55 because the
+                              volume behind it is `vm-disk-<name>`, which is also a label value.
+                            maxLength: 55
+                            pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                            type: string
+                        required:
+                        - id
+                        - name
+                        type: object
+                      type: array
+                      x-kubernetes-list-map-keys:
+                      - id
+                      x-kubernetes-list-type: map
                     id:
                       description: |-
                         ID is the VM's managed-object reference in the source inventory
@@ -229,7 +275,9 @@ spec:
                 - ""
                 - Pending
                 - Validating
+                - Scheduled
                 - Transferring
+                - Syncing
                 - Creating
                 - Succeeded
                 - Failed
@@ -269,7 +317,9 @@ spec:
                       - ""
                       - Pending
                       - Validating
+                      - Scheduled
                       - Transferring
+                      - Syncing
                       - Creating
                       - Succeeded
                       - Failed
@@ -286,6 +336,12 @@ spec:
                         Reason is a machine-readable cause for this VM's phase, from the same set
                         the task's conditions use. Message says the same thing to a person; a
                         caller deciding whether a failure is worth retrying should read this.
+                      type: string
+                    syncedAt:
+                      description: |-
+                        SyncedAt is when the last completed copy of a warm import finished.
+                        Changes made on the source after it are not in the target yet.
+                      format: date-time
                       type: string
                     vmInstance:
                       description: VMInstance is the name of the created VMInstance,

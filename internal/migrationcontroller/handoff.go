@@ -123,11 +123,12 @@ func (r *VMImportTaskReconciler) fulfill(
 		}
 	}
 
-	diskNames := make([]string, 0, len(claims))
+	diskNames, err := r.diskNames(ctx, task, req, vm, name, claims)
+	if err != nil {
+		return nil, err
+	}
 	for i, claim := range claims {
-		diskName := fmt.Sprintf("%s-disk-%d", name, i)
-		diskNames = append(diskNames, diskName)
-		if err := r.adoptVolume(ctx, task, req.ID, claim, diskName); err != nil {
+		if err := r.adoptVolume(ctx, task, req.ID, claim, diskNames[i]); err != nil {
 			return nil, err
 		}
 	}

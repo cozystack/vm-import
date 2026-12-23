@@ -81,6 +81,35 @@ type PublishedVM struct {
 	Name string `json:"name"`
 	// Path distinguishes two machines sharing a name in different folders.
 	Path string `json:"path,omitempty"`
+	// PowerState is `poweredOn`, `poweredOff` or `suspended`.
+	PowerState string `json:"powerState,omitempty"`
+	// Firmware is `bios` or `efi`.
+	Firmware string `json:"firmware,omitempty"`
+	// Guest is the operating system as the source describes it.
+	Guest string `json:"guest,omitempty"`
+	// CPUs is the total number of virtual CPUs.
+	CPUs int32 `json:"cpus,omitempty"`
+	// MemoryMiB is the memory size.
+	MemoryMiB int32 `json:"memoryMiB,omitempty"`
+	// ChangeTracking and Snapshot tell whether a warm import is possible: it
+	// needs the first and must not have the second.
+	ChangeTracking bool `json:"changeTracking,omitempty"`
+	Snapshot       bool `json:"snapshot,omitempty"`
+	// Disks lists the VM's disks.
+	Disks []PublishedDisk `json:"disks,omitempty"`
+}
+
+// PublishedDisk is one disk of a published VM.
+type PublishedDisk struct {
+	// ID is what a task's spec.vms[].disks refers to.
+	ID string `json:"id"`
+	// File is the disk's backing file.
+	File string `json:"file,omitempty"`
+	// CapacityBytes is the virtual size, which is what the target volume needs.
+	CapacityBytes int64 `json:"capacityBytes"`
+	// Shared and RDM mark disks an import cannot copy safely.
+	Shared bool `json:"shared,omitempty"`
+	RDM    bool `json:"rdm,omitempty"`
 }
 
 // ProviderType names a source virtualization platform.

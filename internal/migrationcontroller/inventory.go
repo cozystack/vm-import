@@ -56,14 +56,32 @@ type inventoryRef struct {
 
 // inventoryVM is the subset of a vSphere VM record this controller consumes.
 type inventoryVM struct {
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	Firmware   string         `json:"firmware"`
-	PowerState string         `json:"powerState"`
-	Networks   []inventoryRef `json:"networks"`
-	Disks      []struct {
-		Datastore inventoryRef `json:"datastore"`
-	} `json:"disks"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Path is the VM's inventory path, which is what distinguishes two machines
+	// that share a name in different folders.
+	Path                  string          `json:"path"`
+	IsTemplate            bool            `json:"isTemplate"`
+	GuestName             string          `json:"guestName"`
+	CPUCount              int32           `json:"cpuCount"`
+	MemoryMB              int32           `json:"memoryMB"`
+	ChangeTrackingEnabled bool            `json:"changeTrackingEnabled"`
+	Snapshot              inventoryRef    `json:"snapshot"`
+	Firmware              string          `json:"firmware"`
+	PowerState            string          `json:"powerState"`
+	Networks              []inventoryRef  `json:"networks"`
+	Disks                 []inventoryDisk `json:"disks"`
+}
+
+// inventoryDisk is one disk of a vSphere VM record.
+type inventoryDisk struct {
+	// Key is the device key, unique within the VM.
+	Key       int32        `json:"key"`
+	File      string       `json:"file"`
+	Capacity  int64        `json:"capacity"`
+	Shared    bool         `json:"shared"`
+	RDM       bool         `json:"rdm"`
+	Datastore inventoryRef `json:"datastore"`
 }
 
 // datastoreIDs returns the distinct datastores backing the VM's disks.
@@ -126,20 +144,9 @@ func (e *notFoundError) Error() string {
 	return fmt.Sprintf("VM %q is not present in the source inventory", e.vmID)
 }
 
-// inventoryVMRef is the abbreviated record the list endpoint returns: enough to
-// name a machine in a picker, without paying for the full record of every VM in
-// the source.
-type inventoryVMRef struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	// Path is the VM's inventory path, which is what distinguishes two machines
-	// that share a name in different folders.
-	Path string `json:"path"`
-}
-
 // VMs lists every VM the provider's inventory holds.
-func (c *inventoryClient) VMs(ctx context.Context, providerUID string) ([]inventoryVMRef, error) {
-	resp, err := c.get(ctx, fmt.Sprintf("%s/providers/vsphere/%s/vms", c.BaseURL, providerUID))
+func (c *inventoryClient) VMs(ctx context.Context, providerUID string) ([]inventoryVM, error) {
+	resp, err := c.get(ctx, fmt.Sprintf("%s/providers/vsphere/%s/vms?detail=1", c.BaseURL, providerUID))
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +156,7 @@ func (c *inventoryClient) VMs(ctx context.Context, providerUID string) ([]invent
 		return nil, fmt.Errorf("listing VMs: the Forklift inventory returned %s", resp.Status)
 	}
 
-	var vms []inventoryVMRef
+	var vms []inventoryVM
 	if err := json.NewDecoder(resp.Body).Decode(&vms); err != nil {
 		return nil, fmt.Errorf("decoding the inventory VM list: %w", err)
 	}

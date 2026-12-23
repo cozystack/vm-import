@@ -270,6 +270,29 @@ func (r *VMImportTaskReconciler) reconcileVM(
 		return status, true, nil
 	}
 
+	// Both checks belong before the Migration exists: creating it is what
+	// touches the source VM.
+	if status.Phase != migrationv1alpha1.VMImportTaskPhaseTransferring &&
+		status.Phase != migrationv1alpha1.VMImportTaskPhaseSyncing {
+		if len(req.Disks) > 0 {
+			source, err := r.inventoryVM(ctx, task, req.ID)
+			if err != nil {
+				return status, false, err
+			}
+			if mismatch := checkDiskNames(req, source); mismatch != "" {
+				status.Phase = migrationv1alpha1.VMImportTaskPhaseFailed
+				status.Reason = migrationv1alpha1.ReasonDiskMismatch
+				status.Message = mismatch
+				return status, false, nil
+			}
+		}
+		if coldStartDelay(task, time.Now()) > 0 {
+			status.Phase = migrationv1alpha1.VMImportTaskPhaseScheduled
+			status.Message = "waiting for the scheduled start"
+			return status, true, nil
+		}
+	}
+
 	migration, err := r.ensureMigration(ctx, task, name)
 	if err != nil {
 		return status, false, err
@@ -277,12 +300,19 @@ func (r *VMImportTaskReconciler) reconcileVM(
 
 	done, progress, message := migrationProgress(migration)
 	status.Progress = progress
+	if isWarm(task) {
+		status.SyncedAt = lastPrecopy(migration)
+	}
 	switch {
 	case message != "" && !done:
 		status.Phase = migrationv1alpha1.VMImportTaskPhaseFailed
 		status.Reason = migrationv1alpha1.ReasonTransferFailed
 		status.Message = message
 		return status, false, nil
+	case !done && awaitingCutover(task, status.SyncedAt, time.Now()):
+		status.Phase = migrationv1alpha1.VMImportTaskPhaseSyncing
+		status.Message = "copying changes while the source VM runs, until the cutover"
+		return status, true, nil
 	case !done:
 		status.Phase = migrationv1alpha1.VMImportTaskPhaseTransferring
 		status.Message = ""
@@ -525,8 +555,10 @@ func aggregatePhase(statuses []migrationv1alpha1.VMImportStatus) migrationv1alph
 	rank := map[migrationv1alpha1.VMImportTaskPhase]int{
 		migrationv1alpha1.VMImportTaskPhasePending:      0,
 		migrationv1alpha1.VMImportTaskPhaseValidating:   1,
-		migrationv1alpha1.VMImportTaskPhaseTransferring: 2,
-		migrationv1alpha1.VMImportTaskPhaseCreating:     3,
+		migrationv1alpha1.VMImportTaskPhaseScheduled:    2,
+		migrationv1alpha1.VMImportTaskPhaseSyncing:      3,
+		migrationv1alpha1.VMImportTaskPhaseTransferring: 4,
+		migrationv1alpha1.VMImportTaskPhaseCreating:     5,
 	}
 	for _, s := range statuses {
 		switch s.Phase {

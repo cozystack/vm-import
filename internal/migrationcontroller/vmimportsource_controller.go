@@ -74,7 +74,7 @@ func (r *VMImportSourceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 	if src.Spec.Type == migrationv1alpha1.ProviderVSphere && r.VDDKImage == "" {
 		return r.fail(ctx, src, migrationv1alpha1.ReasonVDDKNotConfigured,
 			"VMware import requires the platform administrator to configure a VDDK image "+
-				"(vmImport.vddkImage in the platform values); until then the vSphere import "+
+				"(vddkImage in the migration-controller values); until then the vSphere import "+
 				"path is unavailable")
 	}
 

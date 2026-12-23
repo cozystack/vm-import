@@ -65,7 +65,7 @@ rules:
 # "Action is forbidden", and the import never starts.
 - apiGroups: ["kubevirt.io"]
   resources: ["virtualmachines"]
-  verbs: ["get", "list", "watch", "create", "delete"]
+  verbs: ["get", "list", "watch", "create", "patch", "delete"]
 # The imported objects. Create and read only: an import produces tenant
 # objects, and nothing here may edit or delete a disk or instance a tenant
 # already owns.

@@ -77,6 +77,9 @@ const (
 	// ReasonOutputExists means an output object of the requested name is
 	// already present. The controller never overwrites tenant objects.
 	ReasonOutputExists = "OutputExists"
+	// ReasonDiskMismatch means spec.vms[].disks does not name exactly the
+	// disks the source VM has.
+	ReasonDiskMismatch = "DiskMismatch"
 	// ReasonTransferFailed means Forklift reported the migration as failed.
 	ReasonTransferFailed = "TransferFailed"
 	// ReasonPlanRejected means Forklift refused the Plan before any transfer
@@ -88,7 +91,7 @@ const (
 )
 
 // VMImportTaskPhase represents the lifecycle phase of a VMImportTask.
-// +kubebuilder:validation:Enum="";Pending;Validating;Transferring;Creating;Succeeded;Failed
+// +kubebuilder:validation:Enum="";Pending;Validating;Scheduled;Transferring;Syncing;Creating;Succeeded;Failed
 type VMImportTaskPhase string
 
 const (
@@ -99,6 +102,13 @@ const (
 	// VMImportTaskPhaseValidating means inputs are being resolved against the
 	// source inventory. Nothing has been created yet.
 	VMImportTaskPhaseValidating VMImportTaskPhase = "Validating"
+	// VMImportTaskPhaseScheduled means a cold import is validated and waits for
+	// spec.cutoverAt. The source VM is untouched.
+	VMImportTaskPhaseScheduled VMImportTaskPhase = "Scheduled"
+	// VMImportTaskPhaseSyncing means a warm import has copied the disks at
+	// least once and keeps copying changes while the source VM runs, until
+	// spec.cutoverAt.
+	VMImportTaskPhaseSyncing VMImportTaskPhase = "Syncing"
 	// VMImportTaskPhaseTransferring means disk data is moving.
 	VMImportTaskPhaseTransferring VMImportTaskPhase = "Transferring"
 	// VMImportTaskPhaseCreating means transfers finished and the Cozystack
@@ -113,6 +123,32 @@ const (
 // IsTerminal reports whether a phase is an end state that will not change again.
 func (p VMImportTaskPhase) IsTerminal() bool {
 	return p == VMImportTaskPhaseSucceeded || p == VMImportTaskPhaseFailed
+}
+
+// VMImportMode selects what happens to the source VM while its disks are copied.
+// +kubebuilder:validation:Enum=Cold;Warm
+type VMImportMode string
+
+const (
+	// VMImportModeCold shuts the source VM down before the copy starts.
+	VMImportModeCold VMImportMode = "Cold"
+	// VMImportModeWarm copies the disks while the source VM runs, then shuts it
+	// down at spec.cutoverAt and copies only what changed since. The source VM
+	// needs Changed Block Tracking and must have no snapshots.
+	VMImportModeWarm VMImportMode = "Warm"
+)
+
+// VMImportDisk names the VMDisk one source disk becomes.
+type VMImportDisk struct {
+	// ID is the disk's device key in the source inventory, e.g. `2000`.
+	// +kubebuilder:validation:MinLength=1
+	ID string `json:"id"`
+
+	// Name is the name of the VMDisk to create. Capped at 55 because the
+	// volume behind it is `vm-disk-<name>`, which is also a label value.
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	// +kubebuilder:validation:MaxLength=55
+	Name string `json:"name"`
 }
 
 // VMImportRequest names one source VM to import and what to call the result.
@@ -150,6 +186,14 @@ type VMImportRequest struct {
 	// for the created VMInstance.
 	// +optional
 	InstanceProfile string `json:"instanceProfile,omitempty"`
+
+	// Disks names the VMDisk of every source disk. Either all disks of the VM
+	// are listed or none: a partial list fails the VM before anything is
+	// copied. Without it disks are named `<name>-disk-<i>`.
+	// +optional
+	// +listType=map
+	// +listMapKey=id
+	Disks []VMImportDisk `json:"disks,omitempty"`
 }
 
 // VMImportTaskSpec describes a one-shot import of one or more VMs.
@@ -172,6 +216,18 @@ type VMImportTaskSpec struct {
 	// +optional
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="storageClass is immutable"
 	StorageClass string `json:"storageClass,omitempty"`
+
+	// Mode is Cold or Warm.
+	// +optional
+	// +kubebuilder:default=Cold
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="mode is immutable"
+	Mode VMImportMode `json:"mode,omitempty"`
+
+	// CutoverAt is when the source VMs are shut down. It can be changed until
+	// that moment. A cold import without it starts at once. A warm import
+	// without it keeps copying changes until it is set.
+	// +optional
+	CutoverAt *metav1.Time `json:"cutoverAt,omitempty"`
 }
 
 // VMImportStatus reports the progress of one VM within a task.
@@ -192,6 +248,11 @@ type VMImportStatus struct {
 	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:validation:Maximum=100
 	Progress int32 `json:"progress,omitempty"`
+
+	// SyncedAt is when the last completed copy of a warm import finished.
+	// Changes made on the source after it are not in the target yet.
+	// +optional
+	SyncedAt *metav1.Time `json:"syncedAt,omitempty"`
 
 	// VMInstance is the name of the created VMInstance, once it exists.
 	// +optional
