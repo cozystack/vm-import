@@ -5,7 +5,7 @@
 # rebuilt daily, and quay.io collects each digest the tag moves off, so a
 # quay.io digest pinned in the tree stops resolving within weeks. Built here,
 # the digest lives in the Cozystack registry for as long as the release that
-# pins it. One stage per image; `make image` builds each with --target.
+# pins it. One stage per image; `make forklift-images` builds each with --target.
 ARG FORKLIFT_CHANNEL
 
 FROM quay.io/kubev2v/forklift-controller:${FORKLIFT_CHANNEL} AS forklift-controller

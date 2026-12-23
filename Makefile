@@ -52,7 +52,7 @@ define build-image
 		$(foreach t,$(TAG) $(EXTRA_TAGS),--tag $(REGISTRY)/$(1):$(t)) \
 		--metadata-file _out/$(1).json \
 		$(if $(filter 1,$(PUSH)),--push,)
-	$(if $(filter 1,$(PUSH)),yq --exit-status '."containerimage.digest"' _out/$(1).json > _out/$(1).digest,)
+	$(if $(filter 1,$(PUSH)),yq --exit-status --output-format yaml '."containerimage.digest"' _out/$(1).json > _out/$(1).digest,)
 endef
 
 # stamp writes "$(REGISTRY)/$(1):$(TAG)@<digest>" into key $(2) of the
