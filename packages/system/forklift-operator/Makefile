@@ -79,7 +79,6 @@ update:
 	sed -i 's|$${MUST_GATHER_IMAGE}|quay.io/kubev2v/forklift-must-gather:v2.7.1@sha256:62eecec1408be00e907fbde6b13be9223fdbca116933ecba85cd87d68d6acfbb|g' templates/forklift-operator.yaml
 	sed -i 's|$${UI_PLUGIN_IMAGE}|quay.io/kubev2v/forklift-console-plugin:release-v2.6.7@sha256:99c34ac714604853f4abf589e1ccddb13cd9eaf1bd1eae2c928c622deb22304d|g' templates/forklift-operator.yaml
 	sed -i 's|$${CLI_DOWNLOAD_IMAGE}|quay.io/kubev2v/forklift-cli-download:release-2.11@sha256:96a2e96f0b4fde84eff6457350ed456f4b45732eaa8a61093be327e9e42a2155|g' templates/forklift-operator.yaml
-	sed -i 's|$${VIRT_V2V_IMAGE}|quay.io/kubev2v/forklift-virt-v2v:release-2.11@sha256:ef42cdfb2c51097be64dd9aff8411a169e2987642a4a8b6e182a71b2ed1a2a33|g' templates/forklift-operator.yaml
 	sed -i 's|$${VIRT_V2V_IMAGE_RHEL9}|quay.io/kubev2v/forklift-virt-v2v-xfs:release-2.11@sha256:6c4cd88ae302bdc427939a8192d8e064bcd29cce38460d1cafef9c0df8012cca|g' templates/forklift-operator.yaml
 	sed -i 's|$${OVIRT_POPULATOR_IMAGE}|quay.io/kubev2v/ovirt-populator:release-2.11@sha256:79ca55180adbb5a26f0cac8e7dcc9f79b70e158e7a722fbbb3e64d17ed44591a|g' templates/forklift-operator.yaml
 	sed -i 's|$${OPENSTACK_POPULATOR_IMAGE}|quay.io/kubev2v/openstack-populator:release-2.11@sha256:f22aff55a325ad9abf3c1f3e4be0ffb9edc6a87603b3c586322657be9bc13b78|g' templates/forklift-operator.yaml
@@ -111,3 +110,4 @@ update:
 	sed -i 's|$${VALIDATION_IMAGE}|{{ .Files.Get "images/forklift-validation.tag" \| trim }}|g' templates/forklift-operator.yaml
 	sed -i 's|$${POPULATOR_CONTROLLER_IMAGE}|{{ .Files.Get "images/forklift-populator-controller.tag" \| trim }}|g' templates/forklift-operator.yaml
 	sed -i 's|$${OVA_PROXY_IMAGE}|{{ .Files.Get "images/forklift-ova-proxy.tag" \| trim }}|g' templates/forklift-operator.yaml
+	sed -i 's|$${VIRT_V2V_IMAGE}|{{ .Files.Get "images/forklift-virt-v2v.tag" \| trim }}|g' templates/forklift-operator.yaml

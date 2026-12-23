@@ -7532,7 +7532,7 @@ spec:
         - name: VALIDATION_IMAGE
           value: {{ .Files.Get "images/forklift-validation.tag" | trim }}
         - name: VIRT_V2V_IMAGE
-          value: quay.io/kubev2v/forklift-virt-v2v:release-2.11@sha256:ef42cdfb2c51097be64dd9aff8411a169e2987642a4a8b6e182a71b2ed1a2a33
+          value: {{ .Files.Get "images/forklift-virt-v2v.tag" | trim }}
         - name: VIRT_V2V_IMAGE_XFS
           value: quay.io/kubev2v/forklift-virt-v2v-xfs:release-2.11@sha256:6c4cd88ae302bdc427939a8192d8e064bcd29cce38460d1cafef9c0df8012cca
         - name: VIRT_V2V_DONT_REQUEST_KVM

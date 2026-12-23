@@ -18,7 +18,7 @@ CONTROLLER := packages/system/migration-controller
 OPERATOR := packages/system/forklift-operator
 # Each name is a stage of the operator's Dockerfile and an images/<name>.tag
 # file, which its templates read.
-FORKLIFT_IMAGES := forklift-operator forklift-controller forklift-api forklift-validation forklift-populator-controller forklift-ova-proxy
+FORKLIFT_IMAGES := forklift-operator forklift-controller forklift-api forklift-validation forklift-populator-controller forklift-ova-proxy forklift-virt-v2v
 
 .PHONY: generate vet test helm-unit-tests bats-unit-tests unit-tests images forklift-images packages \
 	image-migration-controller image-librevddk $(addprefix image-,$(FORKLIFT_IMAGES))

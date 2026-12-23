@@ -18,6 +18,10 @@ FROM quay.io/kubev2v/populator-controller:${FORKLIFT_CHANNEL} AS forklift-popula
 
 FROM quay.io/kubev2v/forklift-ova-proxy:${FORKLIFT_CHANNEL} AS forklift-ova-proxy
 
+# Runs before every vSphere plan, to check that the VDDK image loads, even
+# though no guest is converted.
+FROM quay.io/kubev2v/forklift-virt-v2v:${FORKLIFT_CHANNEL} AS forklift-virt-v2v
+
 # The operator also carries the cluster-domain fix to its Ansible role; see
 # cluster-domain.sh. The role is copied in as root, so the rewrite runs as
 # root and the image returns to the upstream user afterwards.
