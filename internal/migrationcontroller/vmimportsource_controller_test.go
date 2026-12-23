@@ -19,7 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	migrationv1alpha1 "github.com/cozystack/cozystack/api/migration/v1alpha1"
+	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
 )
 
 func testScheme(t *testing.T) *runtime.Scheme {

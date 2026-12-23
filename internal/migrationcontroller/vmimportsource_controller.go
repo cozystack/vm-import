@@ -22,7 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	migrationv1alpha1 "github.com/cozystack/cozystack/api/migration/v1alpha1"
+	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
 )
 
 // ConnectionRequeue is how often a Source is re-examined while its Forklift

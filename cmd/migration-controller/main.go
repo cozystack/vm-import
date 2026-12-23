@@ -36,8 +36,8 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
-	migrationv1alpha1 "github.com/cozystack/cozystack/api/migration/v1alpha1"
-	"github.com/cozystack/cozystack/internal/migrationcontroller"
+	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
+	"github.com/cozystack/vm-import/internal/migrationcontroller"
 )
 
 var (
