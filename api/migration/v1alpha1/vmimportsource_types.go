@@ -32,12 +32,19 @@ const (
 	SourceReadyCondition = "Ready"
 )
 
+// SourceFinalizer keeps a deleted source, and with it the engine's connection
+// and credentials, until no started import copies through it.
+const SourceFinalizer = thisGroup + "/imports-running"
+
 // Condition reasons carried on a VMImportSource.
 const (
 	// ReasonConnected means the provider endpoint answered an authenticated call.
 	ReasonConnected = "Connected"
 	// ReasonConnecting means the connection has not been tested yet.
 	ReasonConnecting = "Connecting"
+	// ReasonDeletionBlocked means the source is being deleted and waits for the
+	// imports that still copy through it.
+	ReasonDeletionBlocked = "DeletionBlocked"
 	// ReasonConnectionFailed means the endpoint was unreachable or rejected the credentials.
 	ReasonConnectionFailed = "ConnectionFailed"
 	// ReasonCredentialsMissing means the credentials Secret could not be projected.
@@ -87,6 +94,8 @@ type PublishedVM struct {
 	PowerState string `json:"powerState,omitempty"`
 	// Firmware is `bios` or `efi`.
 	Firmware string `json:"firmware,omitempty"`
+	// SecureBoot tells that UEFI Secure Boot is on.
+	SecureBoot bool `json:"secureBoot,omitempty"`
 	// Guest is the operating system as the source describes it.
 	Guest string `json:"guest,omitempty"`
 	// CPUs is the total number of virtual CPUs.

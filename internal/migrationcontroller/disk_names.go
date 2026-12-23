@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -38,15 +39,17 @@ func baseBackingFile(file string) string {
 }
 
 // checkDiskNames verifies that the request names exactly the disks the source
-// VM has. It returns what is wrong, or "".
+// VM has, none of them larger than the request expects. It returns what is wrong, or "".
 func checkDiskNames(req *migrationv1alpha1.VMImportRequest, vm *inventoryVM) string {
 	if len(req.Disks) == 0 {
 		return ""
 	}
 	requested := map[string]bool{}
+	sizes := map[string]*resource.Quantity{}
 	names := map[string]bool{}
 	for _, disk := range req.Disks {
 		requested[disk.ID] = true
+		sizes[disk.ID] = disk.Size
 		if names[disk.Name] {
 			return fmt.Sprintf("two disks of VM %s are named %q", req.ID, disk.Name)
 		}
@@ -56,6 +59,10 @@ func checkDiskNames(req *migrationv1alpha1.VMImportRequest, vm *inventoryVM) str
 		id := strconv.Itoa(int(disk.Key))
 		if !requested[id] {
 			return fmt.Sprintf("disk %s (%s) of VM %s is not listed in spec.vms[].disks", id, disk.File, req.ID)
+		}
+		if size := sizes[id]; size != nil && size.CmpInt64(disk.Capacity) < 0 {
+			return fmt.Sprintf("disk %s of VM %s is %s now, larger than the %s expected", id, req.ID,
+				resource.NewQuantity(disk.Capacity, resource.BinarySI), size)
 		}
 		delete(requested, id)
 	}

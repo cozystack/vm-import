@@ -20,6 +20,7 @@ import (
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
@@ -66,6 +67,19 @@ func (r *VMImportSourceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 			return ctrl.Result{}, nil
 		}
 		return ctrl.Result{}, err
+	}
+
+	if !src.DeletionTimestamp.IsZero() {
+		return r.finalize(ctx, src)
+	}
+	if !controllerutil.ContainsFinalizer(src, migrationv1alpha1.SourceFinalizer) {
+		controllerutil.AddFinalizer(src, migrationv1alpha1.SourceFinalizer)
+		if err := r.Update(ctx, src); err != nil {
+			if apierrors.IsConflict(err) {
+				return ctrl.Result{Requeue: true}, nil
+			}
+			return ctrl.Result{}, err
+		}
 	}
 
 	// A vSphere source is unusable without the VDDK image, and saying so here
@@ -139,6 +153,42 @@ func (r *VMImportSourceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		return ctrl.Result{}, err
 	}
 	return ctrl.Result{RequeueAfter: ConnectionRequeue}, nil
+}
+
+// finalize releases a deleted source once no import copies through it. Its
+// Provider and credentials are garbage collected with it, and a Migration that
+// loses them halfway leaves the source VM powered off with nothing to show for
+// it. Imports that have not started do not count: they stay Pending.
+func (r *VMImportSourceReconciler) finalize(ctx context.Context, src *migrationv1alpha1.VMImportSource) (ctrl.Result, error) {
+	if !controllerutil.ContainsFinalizer(src, migrationv1alpha1.SourceFinalizer) {
+		return ctrl.Result{}, nil
+	}
+
+	tasks := &migrationv1alpha1.VMImportTaskList{}
+	if err := r.List(ctx, tasks, client.InNamespace(src.Namespace)); err != nil {
+		return ctrl.Result{}, err
+	}
+	for i := range tasks.Items {
+		task := &tasks.Items[i]
+		if task.Spec.SourceRef.Name != src.Name || task.Status.StartedAt == nil ||
+			task.Status.Phase.IsTerminal() || !task.DeletionTimestamp.IsZero() {
+			continue
+		}
+		if err := r.setReady(ctx, src, metav1.ConditionFalse, migrationv1alpha1.ReasonDeletionBlocked,
+			fmt.Sprintf("waiting for VMImportTask %q to finish", task.Name)); err != nil {
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{RequeueAfter: ConnectionRequeue}, nil
+	}
+
+	controllerutil.RemoveFinalizer(src, migrationv1alpha1.SourceFinalizer)
+	if err := r.Update(ctx, src); err != nil && !apierrors.IsNotFound(err) {
+		if apierrors.IsConflict(err) {
+			return ctrl.Result{Requeue: true}, nil
+		}
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{}, nil
 }
 
 // ensureProviders creates or updates the source and destination Providers. The

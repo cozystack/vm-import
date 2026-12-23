@@ -7,6 +7,7 @@ package v1alpha1
 
 import (
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -78,7 +79,7 @@ const (
 	// already present. The controller never overwrites tenant objects.
 	ReasonOutputExists = "OutputExists"
 	// ReasonDiskMismatch means spec.vms[].disks does not name exactly the
-	// disks the source VM has.
+	// disks the source VM has, or a disk is larger than its size there.
 	ReasonDiskMismatch = "DiskMismatch"
 	// ReasonTransferFailed means Forklift reported the migration as failed.
 	ReasonTransferFailed = "TransferFailed"
@@ -149,6 +150,11 @@ type VMImportDisk struct {
 	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	// +kubebuilder:validation:MaxLength=55
 	Name string `json:"name"`
+
+	// Size is the size the caller expects the disk to have. A source disk that
+	// has grown past it since fails the import before the source VM is touched.
+	// +optional
+	Size *resource.Quantity `json:"size,omitempty"`
 }
 
 // VMImportNetwork names a network of the created VMInstance.

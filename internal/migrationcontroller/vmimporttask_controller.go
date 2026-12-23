@@ -94,14 +94,26 @@ func (r *VMImportTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request
 
 	src := &migrationv1alpha1.VMImportSource{}
 	err := r.Get(ctx, types.NamespacedName{Namespace: task.Namespace, Name: task.Spec.SourceRef.Name}, src)
+	started := task.Status.StartedAt != nil
 	if apierrors.IsNotFound(err) {
-		return r.pending(ctx, task, migrationv1alpha1.ReasonSourceNotReady,
-			fmt.Sprintf("VMImportSource %q does not exist in this namespace", task.Spec.SourceRef.Name))
+		message := fmt.Sprintf("VMImportSource %q does not exist in this namespace", task.Spec.SourceRef.Name)
+		if started {
+			// The engine's connection went with the source, so nothing can
+			// finish this import.
+			return r.terminalFail(ctx, task, migrationv1alpha1.ReasonSourceNotReady, message)
+		}
+		return r.pending(ctx, task, migrationv1alpha1.ReasonSourceNotReady, message)
 	}
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	if !meta.IsStatusConditionTrue(src.Status.Conditions, migrationv1alpha1.SourceReadyCondition) {
+	// A started import follows its Migration whatever the source says now: the
+	// engine reports a connection it lost on the Migration itself.
+	if !started && !src.DeletionTimestamp.IsZero() {
+		return r.pending(ctx, task, migrationv1alpha1.ReasonSourceNotReady,
+			fmt.Sprintf("VMImportSource %q is being deleted", src.Name))
+	}
+	if !started && !meta.IsStatusConditionTrue(src.Status.Conditions, migrationv1alpha1.SourceReadyCondition) {
 		reason, message := sourceNotReadyDetail(src)
 		return r.pending(ctx, task, reason, message)
 	}
@@ -469,10 +481,19 @@ func (r *VMImportTaskReconciler) pending(ctx context.Context, task *migrationv1a
 // and no such label. A failure here releases the task anyway, because a task
 // that cannot be deleted is worse than a volume that has to be removed by hand,
 // and the leftover is named in the log either way.
+//
+// An import deleted before it succeeded is also relieved of what its handoff
+// had begun, see discardHandoff.
 func (r *VMImportTaskReconciler) finalize(ctx context.Context, task *migrationv1alpha1.VMImportTask) (ctrl.Result, error) {
 	logger := log.FromContext(ctx)
 
 	if controllerutil.ContainsFinalizer(task, migrationv1alpha1.TaskFinalizer) {
+		if err := r.discardHandoff(ctx, task); apierrors.IsConflict(err) {
+			return ctrl.Result{Requeue: true}, nil
+		} else if err != nil {
+			logger.Error(err, "could not clean up after an unfinished handoff; releasing the task regardless",
+				"task", task.Name, "namespace", task.Namespace)
+		}
 		if err := r.deleteTransferVolumes(ctx, task); err != nil {
 			logger.Error(err, "could not remove every transfer volume; releasing the task regardless",
 				"task", task.Name, "namespace", task.Namespace)

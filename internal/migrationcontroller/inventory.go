@@ -68,6 +68,7 @@ type inventoryVM struct {
 	ChangeTrackingEnabled bool            `json:"changeTrackingEnabled"`
 	Snapshot              inventoryRef    `json:"snapshot"`
 	Firmware              string          `json:"firmware"`
+	SecureBoot            bool            `json:"secureBoot"`
 	PowerState            string          `json:"powerState"`
 	Networks              []inventoryRef  `json:"networks"`
 	Disks                 []inventoryDisk `json:"disks"`

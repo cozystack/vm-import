@@ -65,6 +65,7 @@ func publishedVM(vm *inventoryVM) migrationv1alpha1.PublishedVM {
 		Path:           vm.Path,
 		PowerState:     vm.PowerState,
 		Firmware:       vm.Firmware,
+		SecureBoot:     vm.SecureBoot,
 		Guest:          vm.GuestName,
 		CPUs:           vm.CPUCount,
 		MemoryMiB:      vm.MemoryMB,
