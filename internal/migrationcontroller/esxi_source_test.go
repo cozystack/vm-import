@@ -14,7 +14,7 @@ import (
 	clientfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	migrationv1alpha1 "github.com/cozystack/cozystack/api/migration/v1alpha1"
+	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
 )
 
 const testVDDKImage = "registry.example.com/vddk:8.0.3"
