@@ -1,1 +1,1 @@
-ghcr.io/cozystack/vm-import/forklift-virt-v2v:latest
+ghcr.io/cozystack/vm-import/forklift-virt-v2v:main@sha256:da1e48d07badbf7d79b2f1fc4489e26587e32e5fee7efb8ee54a1b768cfd5143

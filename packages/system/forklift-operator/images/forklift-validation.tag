@@ -1,1 +1,1 @@
-ghcr.io/cozystack/cozystack/forklift-validation:latest
+ghcr.io/cozystack/vm-import/forklift-validation:main@sha256:9debf561bf7ca9b5616d202bceaa5287a74b4de067e77d2f3df49af8780e1cfc

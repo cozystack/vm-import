@@ -1,1 +1,1 @@
-ghcr.io/cozystack/cozystack/forklift-api:latest
+ghcr.io/cozystack/vm-import/forklift-api:main@sha256:74420dae3a4a736796b2d8347ae4bee7270c2561264add48d0242afb69664f77

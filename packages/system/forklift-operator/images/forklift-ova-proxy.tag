@@ -1,1 +1,1 @@
-ghcr.io/cozystack/cozystack/forklift-ova-proxy:latest
+ghcr.io/cozystack/vm-import/forklift-ova-proxy:main@sha256:27f3cdabd43cb7c5a9e2de09feb80f749cb5e93cb9385f3be4da37d3462b84b1
