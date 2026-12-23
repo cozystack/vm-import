@@ -52,6 +52,11 @@ type VMImportTaskReconciler struct {
 	// The network and datastore IDs a Plan's maps need appear on no Forklift
 	// custom resource, so there is no way to build those maps without it.
 	Inventory *inventoryClient
+
+	// StorageClass is the class of a task that names none. Empty means the
+	// cluster's default, which on Cozystack is usually the node-local class
+	// an import cannot use.
+	StorageClass string
 }
 
 func (r *VMImportTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -352,6 +357,10 @@ func (r *VMImportTaskReconciler) reconcileVM(
 func (r *VMImportTaskReconciler) resolveStorageClass(ctx context.Context, task *migrationv1alpha1.VMImportTask) (string, error) {
 	name := task.Spec.StorageClass
 	origin := "spec.storageClass"
+	if name == "" {
+		name = r.StorageClass
+		origin = "the default for imports"
+	}
 	if name == "" {
 		list := &storagev1.StorageClassList{}
 		if err := r.List(ctx, list); err != nil {

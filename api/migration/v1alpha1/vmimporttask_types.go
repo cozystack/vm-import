@@ -213,7 +213,8 @@ type VMImportTaskSpec struct {
 	// StorageClass is the StorageClass every disk of this task is imported
 	// onto. It must bind Immediate: a WaitForFirstConsumer class deadlocks the
 	// import, because nothing consumes the claim while it is populated. Empty
-	// uses the cluster default, which is validated the same way.
+	// uses the default set for the import package, or the cluster's when that
+	// is not set; both are validated the same way.
 	// +optional
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="storageClass is immutable"
 	StorageClass string `json:"storageClass,omitempty"`

@@ -63,6 +63,8 @@ spec:
         */}}
         - name: MIGRATION_VDDK_IMAGE
           value: {{ .Values.vddkImage | default "" | quote }}
+        - name: MIGRATION_STORAGE_CLASS
+          value: {{ .Values.storageClass | default "" | quote }}
         ports:
         - name: metrics
           containerPort: {{ splitList ":" .Values.migrationController.metrics.bindAddress | mustLast }}

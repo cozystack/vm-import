@@ -69,6 +69,7 @@ func main() {
 	var secureMetrics bool
 	var enableHTTP2 bool
 	var vddkImage string
+	var storageClass string
 	var forkliftNamespace string
 	var inventoryURL string
 	var tlsOpts []func(*tls.Config)
@@ -83,6 +84,8 @@ func main() {
 		"If set, the metrics endpoint is served securely via HTTPS. Use --metrics-secure=false to use HTTP instead.")
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
+	flag.StringVar(&storageClass, "storage-class", os.Getenv("MIGRATION_STORAGE_CLASS"),
+		"StorageClass of a VMImportTask that names none. Empty uses the cluster default.")
 	flag.StringVar(&vddkImage, "vddk-image", os.Getenv("MIGRATION_VDDK_IMAGE"),
 		"Container image carrying the VMware Virtual Disk Development Kit. Platform "+
 			"configuration, never a tenant value: the image is built from a proprietary "+
@@ -177,10 +180,11 @@ func main() {
 	}
 
 	if err = (&migrationcontroller.VMImportTaskReconciler{
-		Client:    mgr.GetClient(),
-		Scheme:    mgr.GetScheme(),
-		Recorder:  mgr.GetEventRecorderFor("migration-controller"),
-		Inventory: inventory,
+		Client:       mgr.GetClient(),
+		Scheme:       mgr.GetScheme(),
+		Recorder:     mgr.GetEventRecorderFor("migration-controller"),
+		Inventory:    inventory,
+		StorageClass: storageClass,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "VMImportTask")
 		os.Exit(1)

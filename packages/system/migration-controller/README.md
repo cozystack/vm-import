@@ -208,7 +208,7 @@ A related trap on the cluster side: if the cluster's Service CIDR overlaps the E
 
 ## Storage
 
-Every disk of a task lands on `spec.storageClass`, or the cluster default when it is omitted. Either way the class must bind `Immediate`.
+Every disk of a task lands on `spec.storageClass`, or, when it is omitted, on the class the package's `storageClass` value names (`replicated` by default). Either way the class must bind `Immediate`.
 
 A `WaitForFirstConsumer` class does not fail an import, it **hangs** it: nothing consumes the claim while CDI populates it, so the transfer waits forever. The controller checks the binding mode before creating anything and fails the task with a message naming the class. On a stock Cozystack install the default class is `local`, which is `WaitForFirstConsumer` — so a task that names no class fails immediately with that explanation. `replicated` qualifies.
 

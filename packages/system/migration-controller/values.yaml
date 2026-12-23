@@ -13,6 +13,11 @@ migrationController:
       cpu: 500m
       memory: 256Mi
 
+## StorageClass of the disks of an import that names none, the same default a
+## VMDisk has. It has to bind Immediate. Empty means the cluster's default
+## StorageClass.
+storageClass: replicated
+
 ## The library Forklift reads vSphere disks with, as an image in the layout of
 ## VMware's VDDK. The default is LibreVDDK, a free reimplementation of it. An
 ## operator who holds a VMware VDDK build can name that image instead.
