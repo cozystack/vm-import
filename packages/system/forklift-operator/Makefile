@@ -1,41 +1,9 @@
-export NAME=forklift-operator
-export NAMESPACE=cozy-forklift
+NAMESPACE := cozy-forklift
 
-# Upstream publishes the Forklift images for linux/amd64 only, and the images
-# built here are re-hosts of them, so an arm64 build has nothing to start from.
-# `override` beats any PLATFORM given on the command line, and
-# hack/build-matrix.sh drops a unit that pins linux/amd64 this way from the
-# arm64 leg. It must precede the include: common-envs.mk expands BUILDX_ARGS
-# immediately.
-override PLATFORM := linux/amd64
-
-include ../../../hack/common-envs.mk
-include ../../../hack/package.mk
-
-# The Forklift images the operator runs on every cluster with VM import
-# enabled, re-hosted in the Cozystack registry (see images/forklift/Dockerfile).
-# Each name is a stage of that Dockerfile and an images/<name>.tag file, which
-# templates/forklift-operator.yaml reads.
-FORKLIFT_IMAGES = forklift-operator forklift-controller forklift-api forklift-validation forklift-populator-controller forklift-ova-proxy
-
-.PHONY: test update image $(addprefix image-,$(FORKLIFT_IMAGES))
+.PHONY: test update
 
 test:
 	helm unittest .
-
-image: $(addprefix image-,$(FORKLIFT_IMAGES))
-
-$(addprefix image-,$(FORKLIFT_IMAGES)): image-%:
-	docker buildx build images/forklift \
-		--target $* \
-		--build-arg FORKLIFT_CHANNEL=$(FORKLIFT_CHANNEL) \
-		$(call image-tags,$*,v$(COZYSTACK_VERSION)) \
-		$(call cache-args,$*) \
-		--metadata-file images/$*.json \
-		$(BUILDX_ARGS)
-	echo "$(REGISTRY)/$*:$(IMAGE_TAG)@$$(yq e '."containerimage.digest"' images/$*.json -o json -r)" \
-		> images/$*.tag
-	rm -f images/$*.json
 
 # Forklift release. Upstream tags container images as `release-2.11`,
 # not `v2.11.x`, so we use that channel here. Bump VERSION to ride
@@ -44,9 +12,9 @@ $(addprefix image-,$(FORKLIFT_IMAGES)): image-%:
 #
 # The channel tag is rebuilt daily and quay.io garbage-collects every digest
 # it moves off, so a quay.io digest pinned here stops resolving within weeks
-# and the operator then sits in ImagePullBackOff. The six images a cluster
-# with VM import runs are therefore built by `make image` as re-hosts in the
-# Cozystack registry and read from images/<name>.tag. The rest are started
+# and the operator then sits in ImagePullBackOff. The images an import
+# runs are therefore re-hosted by `make forklift-images` in the repository root
+# and read from images/<name>.tag. The rest are started
 # only for source types or conversion modes the migration controller never
 # requests (oVirt, OpenStack, OVA, Hyper-V, guest conversion, copy offload,
 # the OpenShift console and CLI download), so they keep their quay.io pins and
@@ -55,8 +23,7 @@ $(addprefix image-,$(FORKLIFT_IMAGES)): image-%:
 # they carry their own tags (v2.7.1 / release-v2.6.7).
 # The commit of the channel branch the images were last built from. The manifests
 # must come from it and not from a release tag: the images are ahead of the tag.
-FORKLIFT_COMMIT=8924800ac7a966dc4f0cf19780cff42d87c9c4c4
-FORKLIFT_CHANNEL=release-2.11
+FORKLIFT_COMMIT := 8924800ac7a966dc4f0cf19780cff42d87c9c4c4
 
 update:
 	rm -rf templates
@@ -102,7 +69,7 @@ update:
 	# field descriptions/examples; Helm would try to evaluate them. Escape
 	# every `{{`/`}}` as `{{\`{{\`}}`/`{{\`}}\`}}` so they survive rendering.
 	python3 -c "import sys; p='templates/forklift-operator.yaml'; c=open(p).read(); c=c.replace('{{','XXLEFTXX').replace('}}','{{\`}}\`}}').replace('XXLEFTXX','{{\`{{\`}}'); open(p,'w').write(c)"
-	# Point the six re-hosted images at their .tag files. This runs after the
+	# Point the re-hosted images at their .tag files. This runs after the
 	# escape above, which would otherwise quote the Helm expressions it writes.
 	sed -i 's|$${OPERATOR_IMAGE}|{{ .Files.Get "images/forklift-operator.tag" \| trim }}|g' templates/forklift-operator.yaml
 	sed -i 's|$${CONTROLLER_IMAGE}|{{ .Files.Get "images/forklift-controller.tag" \| trim }}|g' templates/forklift-operator.yaml
