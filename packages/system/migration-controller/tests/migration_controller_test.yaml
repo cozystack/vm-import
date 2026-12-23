@@ -74,10 +74,11 @@ tests:
           value: "true"
       - contains:
           path: rules[0].resources
-          content: vmimportsources
-      - contains:
-          path: rules[0].resources
           content: vmimporttasks
+      # Its spec holds a password.
+      - notContains:
+          path: rules[0].resources
+          content: vmimportsources
       - contains:
           path: rules[0].verbs
           content: watch
@@ -92,6 +93,12 @@ tests:
       - equal:
           path: metadata.labels["rbac.cozystack.io/aggregate-to-tenant-admin"]
           value: "true"
+      - contains:
+          path: rules[0].resources
+          content: vmimportsources
+      - contains:
+          path: rules[0].verbs
+          content: get
       - contains:
           path: rules[0].verbs
           content: create

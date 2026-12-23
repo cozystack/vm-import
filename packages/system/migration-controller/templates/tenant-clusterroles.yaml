@@ -1,7 +1,8 @@
 ---
 # == migration view cluster role ==
 # Aggregated into cozy-tenant-view (and consequently use, admin, super-admin)
-# Provides read-only access to the migration API.
+# Provides read-only access to the imports. The sources are left out: their spec
+# holds the password of the source, so only those who may write one can read it.
 #
 # Tenant access to a new API group is shipped by the package that owns the
 # group, not by a change to platform policy: cozystack-basics defines the
@@ -17,7 +18,6 @@ metadata:
 rules:
 - apiGroups: ["forklift.cozystack.io"]
   resources:
-  - vmimportsources
   - vmimporttasks
   verbs:
   - get
@@ -26,7 +26,7 @@ rules:
 ---
 # == migration admin cluster role ==
 # Aggregated into cozy-tenant-admin (and consequently super-admin)
-# Provides write access to both kinds.
+# Provides write access to both kinds, and read access to the sources.
 #
 # Unlike the backup API there is no admin-only class object to withhold here:
 # the one platform-scoped setting is the VDDK image, which is platform
@@ -49,6 +49,9 @@ rules:
   - vmimportsources
   - vmimporttasks
   verbs:
+  - get
+  - list
+  - watch
   - create
   - update
   - patch
