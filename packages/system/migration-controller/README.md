@@ -2,15 +2,7 @@
 
 Reconciles `forklift.cozystack.io`: `VMImportSource` connections and the `VMImportTask` operations that run over them. Konveyor Forklift is the transfer engine underneath; this controller owns the tenant-facing API, drives Forklift's objects, and turns each finished transfer into a Cozystack `VMDisk` and `VMInstance`.
 
-Opt-in. Add all three packages to `bundles.enabledPackages`:
-
-```yaml
-bundles:
-  enabledPackages:
-  - cozystack.forklift-operator
-  - cozystack.forklift
-  - cozystack.migration-controller
-```
+Installation is described in the [repository README](../../../README.md).
 
 ## Before the first import
 
@@ -21,18 +13,24 @@ Four checks, each of which otherwise fails late and obscurely. All were hit on a
 3. **The vCenter account needs its domain.** `mtv-migration` is rejected as an incorrect username; `mtv-migration@vsphere.local` is not. The engine reports it as a credentials failure either way, which reads like the wrong password.
 4. **The engine's own certificates must be current.** Forklift rotates its serving certificates and updates the secret, but does not restart its pods, so a long-lived deployment can serve a certificate its own published CA no longer matches. The controller verifies that CA and will refuse the connection. `kubectl -n cozy-forklift rollout restart deploy/forklift-controller` resolves it; the same staleness eventually expires the certificate outright.
 
-## Platform configuration
+## The VDDK image
 
-One key, and only for VMware:
+Forklift reads vSphere disks through VMware's virtual disk library. The chart uses [LibreVDDK](https://github.com/AltaStor/LibreVDDK), a free library with the same interface, built by this repository. To use a VMware VDDK build instead, put its image in the package values:
 
 ```yaml
-vmImport:
-  vddkImage: registry.example.com/vddk:8.0.3
+apiVersion: cozystack.io/v1alpha1
+kind: Package
+metadata:
+  name: cozystack.migration-controller
+spec:
+  variant: default
+  components:
+    migration-controller:
+      values:
+        vddkImage: registry.example.com/vddk:8.0.3
 ```
 
-Cozystack neither ships nor mirrors that image: it is built from VMware's proprietary Virtual Disk Development Kit, which we have no licence to redistribute. An operator who holds one builds it, pushes it where the cluster can pull from, and names it here. Only the reference travels to the controller — never a credential.
-
-Leaving it empty is a normal, supported state. A vSphere `VMImportSource` then reports `Ready=False` with reason `VDDKNotConfigured` at the moment it is created, so a tenant learns the path is unavailable at registration rather than watching a transfer die halfway through. Nothing is materialized for such a source — not even its credentials Secret.
+With an empty value a vSphere `VMImportSource` reports `Ready=False` with reason `VDDKNotConfigured` as soon as it is created.
 
 ## What a tenant creates
 
@@ -72,6 +70,29 @@ spec:
     name: web-01
   storageClass: replicated
 ```
+
+To name the disks yourself, list all of them. The IDs are in the source's inventory, see below:
+
+```yaml
+  vms:
+  - id: vm-1234
+    name: web-01
+    disks:
+    - id: "2000"
+      name: web-01-system
+    - id: "2001"
+      name: web-01-data
+```
+
+### Cold and warm import
+
+`spec.mode: Cold`, the default, shuts the source VM down and copies its disks. With `spec.cutoverAt` the task stays `Scheduled` until that time and does not touch the source VM.
+
+`spec.mode: Warm` copies the disks while the source VM runs and then repeats the copy for changed blocks only. The task is `Syncing` meanwhile, and `status.vms[].syncedAt` says how fresh the copy is. At `spec.cutoverAt` the source VM is shut down and the last changes are copied. Without `cutoverAt` the task keeps syncing until you set it. The source VM needs Changed Block Tracking and must have no snapshots.
+
+### The inventory
+
+The controller keeps the source's VM list in a ConfigMap named after the source, with the size, firmware, power state and disks of every VM. Its `vms` key is a JSON array. The list is cut at 900 KiB, and the ConfigMap is annotated when that happens.
 
 Deleting the task removes the migration machinery and leaves `web-01` and its disks in place: they are ordinary Cozystack objects from the moment they exist, and carry no owner reference back to the task. Deleting the source deregisters the connection — its Forklift Provider and projected Secret go with it, and nothing already imported is touched.
 

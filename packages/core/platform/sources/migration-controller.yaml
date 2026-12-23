@@ -6,7 +6,7 @@ metadata:
 spec:
   sourceRef:
     kind: OCIRepository
-    name: cozystack-packages
+    name: cozystack-vm-import
     namespace: cozy-system
     path: /
   variants:
