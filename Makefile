@@ -20,7 +20,7 @@ OPERATOR := packages/system/forklift-operator
 # file, which its templates read.
 FORKLIFT_IMAGES := forklift-operator forklift-controller forklift-api forklift-validation forklift-populator-controller forklift-ova-proxy
 
-.PHONY: generate vet test helm-unit-tests bats-unit-tests unit-tests images packages \
+.PHONY: generate vet test helm-unit-tests bats-unit-tests unit-tests images forklift-images packages \
 	image-migration-controller image-librevddk $(addprefix image-,$(FORKLIFT_IMAGES))
 
 generate:
@@ -66,7 +66,13 @@ endef
 # in parallel with each other.
 .NOTPARALLEL:
 
-images: image-migration-controller image-librevddk $(addprefix image-,$(FORKLIFT_IMAGES))
+images: image-migration-controller image-librevddk
+
+# Not a part of `images`: upstream moves the channel tag every day, and an
+# image newer than the vendored manifests asks for permissions they do not
+# grant. Run it together with `make -C packages/system/forklift-operator
+# update` and commit both results.
+forklift-images: $(addprefix image-,$(FORKLIFT_IMAGES))
 
 image-migration-controller:
 	$(call build-image,migration-controller,.,--file $(CONTROLLER)/images/migration-controller/Dockerfile)

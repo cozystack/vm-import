@@ -53,15 +53,19 @@ $(addprefix image-,$(FORKLIFT_IMAGES)): image-%:
 # age with them. must-gather and console-plugin are versioned independently
 # of the operator channel upstream (no release-2.11 tag exists for them), so
 # they carry their own tags (v2.7.1 / release-v2.6.7).
-FORKLIFT_VERSION=v2.11.5
+# The commit of the channel branch the images were last built from. The manifests
+# must come from it and not from a release tag: the images are ahead of the tag.
+FORKLIFT_COMMIT=8924800ac7a966dc4f0cf19780cff42d87c9c4c4
 FORKLIFT_CHANNEL=release-2.11
 
 update:
 	rm -rf templates
 	mkdir templates
-	git clone --depth 1 --branch $(FORKLIFT_VERSION) https://github.com/kubev2v/forklift.git /tmp/forklift-$(FORKLIFT_VERSION)
-	kubectl kustomize /tmp/forklift-$(FORKLIFT_VERSION)/operator/config/default/ > templates/forklift-operator.yaml
-	rm -rf /tmp/forklift-$(FORKLIFT_VERSION)
+	git init --quiet /tmp/forklift-$(FORKLIFT_COMMIT)
+	git -C /tmp/forklift-$(FORKLIFT_COMMIT) fetch --depth 1 https://github.com/kubev2v/forklift.git $(FORKLIFT_COMMIT)
+	git -C /tmp/forklift-$(FORKLIFT_COMMIT) checkout --quiet FETCH_HEAD
+	kubectl kustomize /tmp/forklift-$(FORKLIFT_COMMIT)/operator/config/default/ > templates/forklift-operator.yaml
+	rm -rf /tmp/forklift-$(FORKLIFT_COMMIT)
 	# Forklift kustomize emits ${VAR} placeholders for images and tunables;
 	# the upstream OLM bundle substitutes them at install time. We don't use
 	# OLM, so we substitute them statically against the kubev2v registry.

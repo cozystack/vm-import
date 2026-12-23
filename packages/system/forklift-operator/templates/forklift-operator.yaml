@@ -119,6 +119,11 @@ spec:
               controller_max_parent_backing_retries:
                 description: 'Max retries when getting parent disks (default: 10)'
                 x-kubernetes-int-or-string: true
+              controller_max_populator_inflight:
+                description: 'Max concurrent populator pods per ESXi host (default:
+                  20)'
+                example: 10
+                x-kubernetes-int-or-string: true
               controller_max_vm_inflight:
                 description: 'Max concurrent VM migrations (default: 20)'
                 x-kubernetes-int-or-string: true
@@ -136,6 +141,13 @@ spec:
               controller_precopy_interval:
                 description: 'Precopy interval in minutes (default: 60)'
                 x-kubernetes-int-or-string: true
+              controller_retain_populator_pods:
+                description: 'Retain populator pods after migration for debugging
+                  (default: false)'
+                enum:
+                - "true"
+                - "false"
+                type: string
               controller_retain_precopy_importer_pods:
                 description: 'Retain precopy pods (default: false)'
                 enum:
@@ -239,6 +251,13 @@ spec:
               feature_windows_registry_network_config:
                 description: 'Use registry-based network configuration scripts for
                   Windows static IP setup (default: false)'
+                enum:
+                - "true"
+                - "false"
+                type: string
+              feature_xfs_repair_ignore:
+                description: 'Ignore xfs_repair exit status during conversion (default:
+                  false)'
                 enum:
                 - "true"
                 - "false"
@@ -4896,10 +4915,10 @@ spec:
                 type: boolean
               virtV2vImage:
                 description: |-
-                  VirtV2vImage overrides the global virt-v2v container image for this plan.
-                  When set, virt-v2v pods created by this plan will use this image instead
-                  of the cluster-wide VIRT_V2V_IMAGE setting.
-                  Use this to run different virt-v2v builds for specific migration scenarios
+                  VirtV2vImage is no longer supported: rejected at admission and
+                  ignored at runtime. Migration pods run the cluster-configured
+                  virt-v2v image (ForkliftController virt_v2v_image_fqin); the field
+                  is retained in the schema only so existing plans can be updated.
                 type: string
               vms:
                 description: List of VMs.
@@ -6972,8 +6991,6 @@ rules:
   resources:
   - roles
   - rolebindings
-  - clusterroles
-  - clusterrolebindings
   verbs:
   - get
   - patch
@@ -7383,6 +7400,28 @@ rules:
   - get
   - list
   - watch
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resourceNames:
+  - populator-pv-reader
+  - populator-pv-reader-binding
+  resources:
+  - clusterroles
+  - clusterrolebindings
+  verbs:
+  - get
+  - delete
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resourceNames:
+  - populator-lease-reader
+  - populator-lease-reader-binding
+  resources:
+  - roles
+  - rolebindings
+  verbs:
+  - get
+  - delete
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
