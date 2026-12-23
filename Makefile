@@ -90,7 +90,7 @@ packages:
 	set -e; for t in $(TAG) $(EXTRA_TAGS); do \
 		flux push artifact oci://$(REGISTRY)/packages:$$t \
 			--path=packages \
-			--ignore-paths='**/images/*/**,**/tests/**,**/Makefile' \
+			--ignore-paths='**/images/*/,**/tests/**,**/Makefile' \
 			--source=$(SOURCE_URL) \
 			--revision="$$(git rev-parse --abbrev-ref HEAD)@sha1:$$(git rev-parse HEAD)" \
 			2>&1 | tee _out/packages.log; \
