@@ -87,11 +87,9 @@ func main() {
 	flag.StringVar(&storageClass, "storage-class", os.Getenv("MIGRATION_STORAGE_CLASS"),
 		"StorageClass of a VMImportTask that names none. Empty uses the cluster default.")
 	flag.StringVar(&vddkImage, "vddk-image", os.Getenv("MIGRATION_VDDK_IMAGE"),
-		"Container image carrying the VMware Virtual Disk Development Kit. Platform "+
-			"configuration, never a tenant value: the image is built from a proprietary "+
-			"SDK that Cozystack cannot ship, so an operator who holds a licence builds it "+
-			"and names it here. Empty means the vSphere import path is unavailable, which "+
-			"vSphere sources report on their own status.")
+		"Image with the VDDK library the vSphere import reads disks with. Platform "+
+			"configuration, never a tenant value. The chart names the LibreVDDK image; "+
+			"without one a vSphere source reports itself unavailable.")
 	flag.StringVar(&forkliftNamespace, "forklift-namespace", envOr("MIGRATION_FORKLIFT_NAMESPACE", "cozy-forklift"),
 		"Namespace Forklift runs in. The controller reads the inventory service's CA "+
 			"from its serving-certificate secret there.")

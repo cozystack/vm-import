@@ -43,12 +43,9 @@ type VMImportSourceReconciler struct {
 	Scheme   *runtime.Scheme
 	Recorder record.EventRecorder
 
-	// VDDKImage is the operator-supplied VMware Virtual Disk Development Kit
-	// image. It is platform configuration, never a tenant value: naming an
-	// image the cluster will run is not a tenant's decision, and this one is
-	// built from a proprietary SDK that Cozystack cannot ship or mirror. Empty
-	// means the VMware path is unavailable, which a vSphere Source reports on
-	// its own status instead of failing somewhere deep in a transfer.
+	// VDDKImage carries the library vSphere disks are read with. The chart
+	// names the LibreVDDK image; without one a vSphere source reports itself
+	// unavailable at registration.
 	VDDKImage string
 
 	// Inventory reads Forklift's view of the source so the machine list can be
