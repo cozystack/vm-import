@@ -183,7 +183,8 @@ type VMImportRequest struct {
 	InstanceType string `json:"instanceType,omitempty"`
 
 	// InstanceProfile is the Cozystack instance profile (guest preference set)
-	// for the created VMInstance.
+	// for the created VMInstance. Empty means no profile: the VM keeps the
+	// resources and firmware of the source.
 	// +optional
 	InstanceProfile string `json:"instanceProfile,omitempty"`
 

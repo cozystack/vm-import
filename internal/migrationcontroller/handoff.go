@@ -851,9 +851,9 @@ func (r *VMImportTaskReconciler) createVMInstance(
 			spec["instanceType"] = ""
 		}
 	}
-	if req.InstanceProfile != "" {
-		spec["instanceProfile"] = req.InstanceProfile
-	}
+	// Always set, empty included. Left out, the chart falls back to its own
+	// default profile, whose minimum memory rejects a smaller source VM.
+	spec["instanceProfile"] = req.InstanceProfile
 
 	// Carry the source's boot mode across. Without it a UEFI guest is rendered
 	// with the profile's default bootloader and does not boot.
