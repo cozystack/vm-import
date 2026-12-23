@@ -309,9 +309,9 @@ func (r *VMImportTaskReconciler) reconcileVM(
 		status.Reason = migrationv1alpha1.ReasonTransferFailed
 		status.Message = message
 		return status, false, nil
-	case !done && awaitingCutover(task, status.SyncedAt, time.Now()):
+	case !done && awaitingCutover(task, time.Now()):
 		status.Phase = migrationv1alpha1.VMImportTaskPhaseSyncing
-		status.Message = "copying changes while the source VM runs, until the cutover"
+		status.Message = "copying the disks while the source VM runs, until the cutover"
 		return status, true, nil
 	case !done:
 		status.Phase = migrationv1alpha1.VMImportTaskPhaseTransferring

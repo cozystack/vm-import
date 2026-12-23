@@ -105,9 +105,9 @@ const (
 	// VMImportTaskPhaseScheduled means a cold import is validated and waits for
 	// spec.cutoverAt. The source VM is untouched.
 	VMImportTaskPhaseScheduled VMImportTaskPhase = "Scheduled"
-	// VMImportTaskPhaseSyncing means a warm import has copied the disks at
-	// least once and keeps copying changes while the source VM runs, until
-	// spec.cutoverAt.
+	// VMImportTaskPhaseSyncing means a warm import copies the disks, and then
+	// their changes, while the source VM runs, until spec.cutoverAt.
+	// status.vms[].syncedAt is unset until the first copy is complete.
 	VMImportTaskPhaseSyncing VMImportTaskPhase = "Syncing"
 	// VMImportTaskPhaseTransferring means disk data is moving.
 	VMImportTaskPhaseTransferring VMImportTaskPhase = "Transferring"

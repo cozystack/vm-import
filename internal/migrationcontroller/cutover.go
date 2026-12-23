@@ -88,9 +88,8 @@ func lastPrecopy(migration *unstructured.Unstructured) *metav1.Time {
 	return last
 }
 
-// awaitingCutover reports whether a warm import has nothing to do but keep
-// copying changes: a copy is complete and the cutover has not come.
-func awaitingCutover(task *migrationv1alpha1.VMImportTask, syncedAt *metav1.Time, now time.Time) bool {
-	return isWarm(task) && syncedAt != nil &&
-		(task.Spec.CutoverAt == nil || task.Spec.CutoverAt.After(now))
+// awaitingCutover reports whether a warm import still copies from a running
+// source VM: the cutover has not come.
+func awaitingCutover(task *migrationv1alpha1.VMImportTask, now time.Time) bool {
+	return isWarm(task) && (task.Spec.CutoverAt == nil || task.Spec.CutoverAt.After(now))
 }

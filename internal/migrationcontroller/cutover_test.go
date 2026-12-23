@@ -28,7 +28,6 @@ func TestCutover(t *testing.T) {
 
 	for name, tc := range map[string]struct {
 		task     *migrationv1alpha1.VMImportTask
-		syncedAt *metav1.Time
 		delay    time.Duration
 		cutover  string
 		awaiting bool
@@ -37,10 +36,9 @@ func TestCutover(t *testing.T) {
 		"cold now":                {task: taskWith(cold, nil)},
 		"cold, time passed":       {task: taskWith(cold, past)},
 		"cold, scheduled":         {task: taskWith(cold, future), delay: time.Hour},
-		"warm, first copy":        {task: taskWith(warm, nil)},
-		"warm, open-ended":        {task: taskWith(warm, nil), syncedAt: past, awaiting: true},
-		"warm, scheduled":         {task: taskWith(warm, future), syncedAt: past, cutover: "2027-01-10T13:00:00Z", awaiting: true},
-		"warm, cutover has begun": {task: taskWith(warm, past), syncedAt: past, cutover: "2027-01-10T11:00:00Z"},
+		"warm, open-ended":        {task: taskWith(warm, nil), awaiting: true},
+		"warm, scheduled":         {task: taskWith(warm, future), cutover: "2027-01-10T13:00:00Z", awaiting: true},
+		"warm, cutover has begun": {task: taskWith(warm, past), cutover: "2027-01-10T11:00:00Z"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := coldStartDelay(tc.task, now); got != tc.delay {
@@ -49,7 +47,7 @@ func TestCutover(t *testing.T) {
 			if got := cutoverValue(tc.task); got != tc.cutover {
 				t.Errorf("cutoverValue = %q, want %q", got, tc.cutover)
 			}
-			if got := awaitingCutover(tc.task, tc.syncedAt, now); got != tc.awaiting {
+			if got := awaitingCutover(tc.task, now); got != tc.awaiting {
 				t.Errorf("awaitingCutover = %v, want %v", got, tc.awaiting)
 			}
 		})
