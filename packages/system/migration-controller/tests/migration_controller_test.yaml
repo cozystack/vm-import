@@ -20,9 +20,11 @@ tests:
             name: MIGRATION_VDDK_IMAGE
             value: registry.example.com/vddk:8.0.3
 
-  - it: still declares the VDDK variable when the platform has not set one
+  - it: still declares the VDDK variable when it is emptied
     templates:
       - templates/deployment.yaml
+    set:
+      vddkImage: ""
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env

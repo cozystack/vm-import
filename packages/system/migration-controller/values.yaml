@@ -1,5 +1,5 @@
 migrationController:
-  image: "ghcr.io/cozystack/cozystack/migration-controller:latest"
+  image: "ghcr.io/cozystack/vm-import/migration-controller:latest"
   replicas: 1
   debug: false
   metrics:
@@ -13,12 +13,8 @@ migrationController:
       cpu: 500m
       memory: 256Mi
 
-## The VMware Virtual Disk Development Kit image, delivered from the platform.
-## Never a tenant value: naming an image the cluster will run is not a tenant's
-## decision, and this one is built from a proprietary SDK that Cozystack can
-## neither ship nor mirror. An operator holding a VDDK licence builds it, pushes
-## it somewhere the cluster can pull from, and sets `vmImport.vddkImage` in the
-## platform values, which the iaas bundle forwards into this chart.
-## Empty is the normal state and means the vSphere import path is unavailable
-## rather than broken: a vSphere VMImportSource reports it on its own status.
-vddkImage: ""
+## The library Forklift reads vSphere disks with, as an image in the layout of
+## VMware's VDDK. The default is LibreVDDK, a free reimplementation of it. An
+## operator who holds a VMware VDDK build can name that image instead.
+## Never a tenant value: a tenant must not choose an image the cluster runs.
+vddkImage: "ghcr.io/cozystack/vm-import/librevddk:latest"
