@@ -177,6 +177,13 @@ spec:
                         When omitted the controller sets explicit resources matching the source
                         VM's CPU and memory, so an import never silently resizes a guest.
                       type: string
+                    macAddress:
+                      description: |-
+                        MACAddress of the created VMInstance's primary interface. Empty takes
+                        the address of the source VM's first network adapter, which a guest's
+                        network settings or licences may be tied to.
+                      pattern: ^[0-9a-fA-F][02468aceACE](:[0-9a-fA-F]{2}){5}$
+                      type: string
                     name:
                       description: |-
                         Name is the name of the VMInstance to create. Its disks are named after

@@ -71,7 +71,13 @@ type inventoryVM struct {
 	SecureBoot            bool            `json:"secureBoot"`
 	PowerState            string          `json:"powerState"`
 	Networks              []inventoryRef  `json:"networks"`
+	NICs                  []inventoryNIC  `json:"nics"`
 	Disks                 []inventoryDisk `json:"disks"`
+}
+
+// inventoryNIC is one network adapter of a vSphere VM record.
+type inventoryNIC struct {
+	MAC string `json:"mac"`
 }
 
 // inventoryDisk is one disk of a vSphere VM record.

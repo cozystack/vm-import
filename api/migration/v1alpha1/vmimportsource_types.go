@@ -106,6 +106,9 @@ type PublishedVM struct {
 	// needs the first and must not have the second.
 	ChangeTracking bool `json:"changeTracking,omitempty"`
 	Snapshot       bool `json:"snapshot,omitempty"`
+	// MACAddress is the address of the VM's first network adapter, which an
+	// import gives to the created VM.
+	MACAddress string `json:"macAddress,omitempty"`
 	// Disks lists the VM's disks.
 	Disks []PublishedDisk `json:"disks,omitempty"`
 }

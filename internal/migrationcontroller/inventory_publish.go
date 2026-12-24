@@ -72,6 +72,9 @@ func publishedVM(vm *inventoryVM) migrationv1alpha1.PublishedVM {
 		ChangeTracking: vm.ChangeTrackingEnabled,
 		Snapshot:       vm.Snapshot.ID != "",
 	}
+	if len(vm.NICs) > 0 {
+		out.MACAddress = usableMAC(vm.NICs[0].MAC)
+	}
 	for _, disk := range vm.Disks {
 		out.Disks = append(out.Disks, migrationv1alpha1.PublishedDisk{
 			ID:            strconv.Itoa(int(disk.Key)),

@@ -94,6 +94,8 @@ To name the disks yourself, list all of them. The IDs are in the source's invent
     - name: backend
 ```
 
+The created VM gets the MAC address of the source VM's first network adapter, because the guest's network settings may be tied to it: a netplan that matches the old address leaves the interface down under a new one. `macAddress` next to `name` sets another address. Do not put the source and the imported VM into one layer 2 network while both run.
+
 ### Cold and warm import
 
 `spec.mode: Cold`, the default, shuts the source VM down and copies its disks. With `spec.cutoverAt` the task stays `Scheduled` until that time and does not touch the source VM.
@@ -102,7 +104,7 @@ To name the disks yourself, list all of them. The IDs are in the source's invent
 
 ### The inventory
 
-The controller keeps the source's VM list in a ConfigMap named after the source, with the size, firmware, power state and disks of every VM. Its `vms` key is a JSON array. The list is cut at 900 KiB, and the ConfigMap is annotated when that happens.
+The controller keeps the source's VM list in a ConfigMap named after the source, with the size, firmware, power state, MAC address and disks of every VM. Its `vms` key is a JSON array. The list is cut at 900 KiB, and the ConfigMap is annotated when that happens.
 
 Deleting the task removes the migration machinery and leaves `web-01` and its disks in place: they are ordinary Cozystack objects from the moment they exist, and carry no owner reference back to the task. Deleting the source deregisters the connection — its Forklift Provider and projected Secret go with it, and nothing already imported is touched.
 

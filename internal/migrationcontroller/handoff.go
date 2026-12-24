@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net"
+	"slices"
 	"sort"
 
 	corev1 "k8s.io/api/core/v1"
@@ -255,6 +257,28 @@ func sourceFirmware(vm *unstructured.Unstructured) map[string]any {
 		return map[string]any{"bootloader": "bios"}
 	}
 	return nil
+}
+
+// sourceMAC is the address of the source VM's first network adapter, as
+// Forklift put it on the VirtualMachine it creates, or "" without a usable one.
+func sourceMAC(vm *unstructured.Unstructured) string {
+	interfaces, _, _ := unstructured.NestedSlice(vm.Object, "spec", "template", "spec", "domain", "devices", "interfaces")
+	if len(interfaces) == 0 {
+		return ""
+	}
+	first, _ := interfaces[0].(map[string]any)
+	mac, _ := first["macAddress"].(string)
+	return usableMAC(mac)
+}
+
+// usableMAC returns mac in canonical form, or "" when a VM cannot have it as
+// its own: the import then leaves the address to the platform.
+func usableMAC(mac string) string {
+	hw, err := net.ParseMAC(mac)
+	if err != nil || len(hw) != 6 || hw[0]&1 != 0 || slices.Equal(hw, make(net.HardwareAddr, 6)) {
+		return ""
+	}
+	return hw.String()
 }
 
 // ahciPorts is how many disks the SATA bus can carry: the q35 machine type
@@ -861,6 +885,14 @@ func (r *VMImportTaskReconciler) createVMInstance(
 			networks = append(networks, map[string]any{"name": network.Name})
 		}
 		spec["networks"] = networks
+	}
+
+	mac := req.MACAddress
+	if mac == "" {
+		mac = sourceMAC(vm)
+	}
+	if mac != "" {
+		spec["macAddress"] = mac
 	}
 
 	// Carry the source's boot mode across. Without it a UEFI guest is rendered

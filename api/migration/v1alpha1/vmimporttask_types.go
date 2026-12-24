@@ -216,6 +216,13 @@ type VMImportRequest struct {
 	// +optional
 	// +listType=atomic
 	Networks []VMImportNetwork `json:"networks,omitempty"`
+
+	// MACAddress of the created VMInstance's primary interface. Empty takes
+	// the address of the source VM's first network adapter, which a guest's
+	// network settings or licences may be tied to.
+	// +optional
+	// +kubebuilder:validation:Pattern=`^[0-9a-fA-F][02468aceACE](:[0-9a-fA-F]{2}){5}$`
+	MACAddress string `json:"macAddress,omitempty"`
 }
 
 // VMImportTaskSpec describes a one-shot import of one or more VMs.
