@@ -19,7 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	migrationv1alpha1 "github.com/cozystack/cozystack/api/migration/v1alpha1"
+	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
 )
 
 func testScheme(t *testing.T) *runtime.Scheme {
@@ -276,12 +276,14 @@ func TestSourceMirrorsForkliftVerdict(t *testing.T) {
 		conditions []any
 		wantReady  metav1.ConditionStatus
 		wantInMsg  string
+		wantReason string
 	}{
 		{
 			name:       "no conditions yet",
 			conditions: nil,
 			wantReady:  metav1.ConditionFalse,
 			wantInMsg:  "waiting for Forklift",
+			wantReason: migrationv1alpha1.ReasonConnecting,
 		},
 		{
 			name: "forklift says ready",
@@ -341,6 +343,9 @@ func TestSourceMirrorsForkliftVerdict(t *testing.T) {
 			}
 			if tc.wantInMsg != "" && !strings.Contains(cond.Message, tc.wantInMsg) {
 				t.Errorf("message = %q, want it to contain %q", cond.Message, tc.wantInMsg)
+			}
+			if tc.wantReason != "" && cond.Reason != tc.wantReason {
+				t.Errorf("reason = %q, want %q", cond.Reason, tc.wantReason)
 			}
 		})
 	}

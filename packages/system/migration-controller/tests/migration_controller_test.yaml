@@ -20,9 +20,11 @@ tests:
             name: MIGRATION_VDDK_IMAGE
             value: registry.example.com/vddk:8.0.3
 
-  - it: still declares the VDDK variable when the platform has not set one
+  - it: still declares the VDDK variable when it is emptied
     templates:
       - templates/deployment.yaml
+    set:
+      vddkImage: ""
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
@@ -72,13 +74,85 @@ tests:
           value: "true"
       - contains:
           path: rules[0].resources
-          content: vmimportsources
-      - contains:
-          path: rules[0].resources
           content: vmimporttasks
+      # Its spec holds a password.
+      - notContains:
+          path: rules[0].resources
+          content: vmimportsources
       - contains:
           path: rules[0].verbs
           content: watch
+
+  # A tenant who started an import could see one progress number per VM and
+  # nothing about the volumes behind it, so a stalled transfer was opaque to
+  # them. The DataVolumes are read-only for every tenant role, and nothing
+  # else in CDI is granted.
+  - it: lets tenants read the DataVolumes an import fills, and only read them
+    templates:
+      - templates/tenant-clusterroles.yaml
+    documentSelector:
+      path: metadata.name
+      value: cozy:migration:view
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["cdi.kubevirt.io"]
+            resources: ["datavolumes"]
+            verbs: ["get", "list", "watch"]
+      - lengthEqual:
+          path: rules
+          count: 2
+
+  - it: grants no write access to DataVolumes at the admin tier
+    templates:
+      - templates/tenant-clusterroles.yaml
+    documentSelector:
+      path: metadata.name
+      value: cozy:migration:admin
+    asserts:
+      - notContains:
+          path: rules[0].apiGroups
+          content: cdi.kubevirt.io
+      - lengthEqual:
+          path: rules
+          count: 1
+
+  # The console fetches these CRDs with the user's own token to build its
+  # forms; without the grant only a cluster admin could open them.
+  - it: lets the schemas of the VM import be read, by name only
+    templates:
+      - templates/tenant-clusterroles.yaml
+    documentSelector:
+      path: rules[0].apiGroups[0]
+      value: apiextensions.k8s.io
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["apiextensions.k8s.io"]
+              resources: ["customresourcedefinitions"]
+              resourceNames:
+                - vmimportsources.forklift.cozystack.io
+                - vmimporttasks.forklift.cozystack.io
+              verbs: ["get"]
+
+  - it: binds the schema access to every signed-in user
+    templates:
+      - templates/tenant-clusterroles.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRoleBinding
+    asserts:
+      - equal:
+          path: roleRef.name
+          value: cozy:migration:schemas
+      - contains:
+          path: subjects
+          content:
+            apiGroup: rbac.authorization.k8s.io
+            kind: Group
+            name: system:authenticated
 
   - it: aggregates write access into the tenant admin role
     templates:
@@ -90,6 +164,12 @@ tests:
       - equal:
           path: metadata.labels["rbac.cozystack.io/aggregate-to-tenant-admin"]
           value: "true"
+      - contains:
+          path: rules[0].resources
+          content: vmimportsources
+      - contains:
+          path: rules[0].verbs
+          content: get
       - contains:
           path: rules[0].verbs
           content: create

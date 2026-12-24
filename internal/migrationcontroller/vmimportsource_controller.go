@@ -20,9 +20,10 @@ import (
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	migrationv1alpha1 "github.com/cozystack/cozystack/api/migration/v1alpha1"
+	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
 )
 
 // ConnectionRequeue is how often a Source is re-examined while its Forklift
@@ -42,12 +43,9 @@ type VMImportSourceReconciler struct {
 	Scheme   *runtime.Scheme
 	Recorder record.EventRecorder
 
-	// VDDKImage is the operator-supplied VMware Virtual Disk Development Kit
-	// image. It is platform configuration, never a tenant value: naming an
-	// image the cluster will run is not a tenant's decision, and this one is
-	// built from a proprietary SDK that Cozystack cannot ship or mirror. Empty
-	// means the VMware path is unavailable, which a vSphere Source reports on
-	// its own status instead of failing somewhere deep in a transfer.
+	// VDDKImage carries the library vSphere disks are read with. The chart
+	// names the LibreVDDK image; without one a vSphere source reports itself
+	// unavailable at registration.
 	VDDKImage string
 
 	// Inventory reads Forklift's view of the source so the machine list can be
@@ -68,13 +66,26 @@ func (r *VMImportSourceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		return ctrl.Result{}, err
 	}
 
+	if !src.DeletionTimestamp.IsZero() {
+		return r.finalize(ctx, src)
+	}
+	if !controllerutil.ContainsFinalizer(src, migrationv1alpha1.SourceFinalizer) {
+		controllerutil.AddFinalizer(src, migrationv1alpha1.SourceFinalizer)
+		if err := r.Update(ctx, src); err != nil {
+			if apierrors.IsConflict(err) {
+				return ctrl.Result{Requeue: true}, nil
+			}
+			return ctrl.Result{}, err
+		}
+	}
+
 	// A vSphere source is unusable without the VDDK image, and saying so here
 	// is the whole point: the tenant learns the VMware path is not configured
 	// when they register the connection, not when a 200 GiB transfer dies.
 	if src.Spec.Type == migrationv1alpha1.ProviderVSphere && r.VDDKImage == "" {
 		return r.fail(ctx, src, migrationv1alpha1.ReasonVDDKNotConfigured,
 			"VMware import requires the platform administrator to configure a VDDK image "+
-				"(vmImport.vddkImage in the platform values); until then the vSphere import "+
+				"(vddkImage in the migration-controller values); until then the vSphere import "+
 				"path is unavailable")
 	}
 
@@ -141,6 +152,42 @@ func (r *VMImportSourceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 	return ctrl.Result{RequeueAfter: ConnectionRequeue}, nil
 }
 
+// finalize releases a deleted source once no import copies through it. Its
+// Provider and credentials are garbage collected with it, and a Migration that
+// loses them halfway leaves the source VM powered off with nothing to show for
+// it. Imports that have not started do not count: they stay Pending.
+func (r *VMImportSourceReconciler) finalize(ctx context.Context, src *migrationv1alpha1.VMImportSource) (ctrl.Result, error) {
+	if !controllerutil.ContainsFinalizer(src, migrationv1alpha1.SourceFinalizer) {
+		return ctrl.Result{}, nil
+	}
+
+	tasks := &migrationv1alpha1.VMImportTaskList{}
+	if err := r.List(ctx, tasks, client.InNamespace(src.Namespace)); err != nil {
+		return ctrl.Result{}, err
+	}
+	for i := range tasks.Items {
+		task := &tasks.Items[i]
+		if task.Spec.SourceRef.Name != src.Name || task.Status.StartedAt == nil ||
+			task.Status.Phase.IsTerminal() || !task.DeletionTimestamp.IsZero() {
+			continue
+		}
+		if err := r.setReady(ctx, src, metav1.ConditionFalse, migrationv1alpha1.ReasonDeletionBlocked,
+			fmt.Sprintf("waiting for VMImportTask %q to finish", task.Name)); err != nil {
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{RequeueAfter: ConnectionRequeue}, nil
+	}
+
+	controllerutil.RemoveFinalizer(src, migrationv1alpha1.SourceFinalizer)
+	if err := r.Update(ctx, src); err != nil && !apierrors.IsNotFound(err) {
+		if apierrors.IsConflict(err) {
+			return ctrl.Result{Requeue: true}, nil
+		}
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{}, nil
+}
+
 // ensureProviders creates or updates the source and destination Providers. The
 // destination is Forklift's model of the local cluster: an "openshift"-type
 // provider with an empty URL, which is Forklift's own naming and says nothing
@@ -157,9 +204,23 @@ func (r *VMImportSourceReconciler) ensureProviders(ctx context.Context, src *mig
 		},
 	}
 	if src.Spec.Type == migrationv1alpha1.ProviderVSphere && r.VDDKImage != "" {
-		sourceSpec["settings"] = map[string]any{
+		settings := map[string]any{
 			"vddkInitImage": r.VDDKImage,
 		}
+		// A standalone ESXi host is named as such to the engine. The setting
+		// is left out for vCenter on purpose, so a vCenter Provider stays
+		// exactly what it was before ESXi support existed; the engine's own
+		// admission webhook defaults it to vcenter.
+		//
+		// The engine needs nothing else for this path. It computes the SHA-1
+		// thumbprint the disk transfer pins from the certificate the host
+		// presents while the Provider is validated, and stores it in the
+		// Provider's status; a `thumbprint` key in the credentials Secret is
+		// read only for Forklift Host objects, never for a Provider.
+		if src.Spec.IsESXi() {
+			settings["sdkEndpoint"] = string(migrationv1alpha1.EndpointESXi)
+		}
+		sourceSpec["settings"] = settings
 	}
 	if err := r.applyProvider(ctx, src, sourceProviderName(src.Name), sourceSpec, owner); err != nil {
 		return err
@@ -181,6 +242,15 @@ func (r *VMImportSourceReconciler) ensureProviders(ctx context.Context, src *mig
 // connection-tests the pair before any Plan referencing that host can run.
 func (r *VMImportSourceReconciler) ensureHosts(ctx context.Context, src *migrationv1alpha1.VMImportSource) error {
 	owner := ownerRef(migrationv1alpha1.GroupVersion.WithKind("VMImportSource"), src.Name, src.UID)
+
+	// Admission rejects host overrides on an ESXi source, but the check lives
+	// here too: a source stored before the rule existed, or written past it,
+	// must not have its transfer redirected to an address on a host the
+	// engine is not even talking through. Pruning still runs, so overrides
+	// left from such an object are removed rather than kept alive.
+	if src.Spec.IsESXi() {
+		return r.pruneHosts(ctx, src)
+	}
 
 	for i := range src.Spec.Hosts {
 		h := &src.Spec.Hosts[i]
@@ -253,9 +323,12 @@ func (r *VMImportSourceReconciler) ensureHosts(ctx context.Context, src *migrati
 // controller made the object, not that it made it for this Source, and two
 // Sources in one namespace would otherwise delete each other's Hosts.
 func (r *VMImportSourceReconciler) pruneHosts(ctx context.Context, src *migrationv1alpha1.VMImportSource) error {
+	// An ESXi source keeps no overrides at all, whatever its spec lists.
 	wanted := make(map[string]bool, len(src.Spec.Hosts))
-	for i := range src.Spec.Hosts {
-		wanted[hostOverrideName(src.Name, src.Spec.Hosts[i].ID)] = true
+	if !src.Spec.IsESXi() {
+		for i := range src.Spec.Hosts {
+			wanted[hostOverrideName(src.Name, src.Spec.Hosts[i].ID)] = true
+		}
 	}
 
 	hosts := &unstructured.UnstructuredList{}
@@ -351,7 +424,7 @@ func (r *VMImportSourceReconciler) providerVerdict(ctx context.Context, src *mig
 	provider := newObject(providerGVK)
 	err := r.Get(ctx, types.NamespacedName{Namespace: src.Namespace, Name: sourceProviderName(src.Name)}, provider)
 	if apierrors.IsNotFound(err) {
-		return false, migrationv1alpha1.ReasonConnectionFailed, "the Forklift Provider has not been created yet", nil
+		return false, migrationv1alpha1.ReasonConnecting, "the Forklift Provider has not been created yet", nil
 	}
 	if err != nil {
 		if meta.IsNoMatchError(err) {
@@ -384,7 +457,7 @@ func (r *VMImportSourceReconciler) providerVerdict(ctx context.Context, src *mig
 	if len(critical) > 0 {
 		return false, migrationv1alpha1.ReasonConnectionFailed, strings.Join(critical, "; "), nil
 	}
-	return false, migrationv1alpha1.ReasonConnectionFailed, "waiting for Forklift to test the connection", nil
+	return false, migrationv1alpha1.ReasonConnecting, "waiting for Forklift to test the connection", nil
 }
 
 func (r *VMImportSourceReconciler) fail(ctx context.Context, src *migrationv1alpha1.VMImportSource, reason, message string) (ctrl.Result, error) {

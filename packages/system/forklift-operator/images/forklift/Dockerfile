@@ -5,7 +5,7 @@
 # rebuilt daily, and quay.io collects each digest the tag moves off, so a
 # quay.io digest pinned in the tree stops resolving within weeks. Built here,
 # the digest lives in the Cozystack registry for as long as the release that
-# pins it. One stage per image; `make image` builds each with --target.
+# pins it. One stage per image; `make forklift-images` builds each with --target.
 ARG FORKLIFT_CHANNEL
 
 FROM quay.io/kubev2v/forklift-controller:${FORKLIFT_CHANNEL} AS forklift-controller
@@ -17,6 +17,10 @@ FROM quay.io/kubev2v/forklift-validation:${FORKLIFT_CHANNEL} AS forklift-validat
 FROM quay.io/kubev2v/populator-controller:${FORKLIFT_CHANNEL} AS forklift-populator-controller
 
 FROM quay.io/kubev2v/forklift-ova-proxy:${FORKLIFT_CHANNEL} AS forklift-ova-proxy
+
+# Runs before every vSphere plan, to check that the VDDK image loads, even
+# though no guest is converted.
+FROM quay.io/kubev2v/forklift-virt-v2v:${FORKLIFT_CHANNEL} AS forklift-virt-v2v
 
 # The operator also carries the cluster-domain fix to its Ansible role; see
 # cluster-domain.sh. The role is copied in as root, so the rewrite runs as

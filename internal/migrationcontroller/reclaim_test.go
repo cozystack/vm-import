@@ -10,7 +10,7 @@ import (
 	"k8s.io/client-go/tools/record"
 	clientfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	migrationv1alpha1 "github.com/cozystack/cozystack/api/migration/v1alpha1"
+	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
 )
 
 // The window this covers: the scaffolding VirtualMachine is deleted before the

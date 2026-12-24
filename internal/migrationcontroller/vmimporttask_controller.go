@@ -23,7 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	migrationv1alpha1 "github.com/cozystack/cozystack/api/migration/v1alpha1"
+	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
 )
 
 // TransferRequeue is the polling interval while disks are moving. Forklift
@@ -52,6 +52,11 @@ type VMImportTaskReconciler struct {
 	// The network and datastore IDs a Plan's maps need appear on no Forklift
 	// custom resource, so there is no way to build those maps without it.
 	Inventory *inventoryClient
+
+	// StorageClass is the class of a task that names none. Empty means the
+	// cluster's default, which on Cozystack is usually the node-local class
+	// an import cannot use.
+	StorageClass string
 }
 
 func (r *VMImportTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -89,14 +94,26 @@ func (r *VMImportTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request
 
 	src := &migrationv1alpha1.VMImportSource{}
 	err := r.Get(ctx, types.NamespacedName{Namespace: task.Namespace, Name: task.Spec.SourceRef.Name}, src)
+	started := task.Status.StartedAt != nil
 	if apierrors.IsNotFound(err) {
-		return r.pending(ctx, task, migrationv1alpha1.ReasonSourceNotReady,
-			fmt.Sprintf("VMImportSource %q does not exist in this namespace", task.Spec.SourceRef.Name))
+		message := fmt.Sprintf("VMImportSource %q does not exist in this namespace", task.Spec.SourceRef.Name)
+		if started {
+			// The engine's connection went with the source, so nothing can
+			// finish this import.
+			return r.terminalFail(ctx, task, migrationv1alpha1.ReasonSourceNotReady, message)
+		}
+		return r.pending(ctx, task, migrationv1alpha1.ReasonSourceNotReady, message)
 	}
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	if !meta.IsStatusConditionTrue(src.Status.Conditions, migrationv1alpha1.SourceReadyCondition) {
+	// A started import follows its Migration whatever the source says now: the
+	// engine reports a connection it lost on the Migration itself.
+	if !started && !src.DeletionTimestamp.IsZero() {
+		return r.pending(ctx, task, migrationv1alpha1.ReasonSourceNotReady,
+			fmt.Sprintf("VMImportSource %q is being deleted", src.Name))
+	}
+	if !started && !meta.IsStatusConditionTrue(src.Status.Conditions, migrationv1alpha1.SourceReadyCondition) {
 		reason, message := sourceNotReadyDetail(src)
 		return r.pending(ctx, task, reason, message)
 	}
@@ -270,6 +287,29 @@ func (r *VMImportTaskReconciler) reconcileVM(
 		return status, true, nil
 	}
 
+	// Both checks belong before the Migration exists: creating it is what
+	// touches the source VM.
+	if status.Phase != migrationv1alpha1.VMImportTaskPhaseTransferring &&
+		status.Phase != migrationv1alpha1.VMImportTaskPhaseSyncing {
+		if len(req.Disks) > 0 {
+			source, err := r.inventoryVM(ctx, task, req.ID)
+			if err != nil {
+				return status, false, err
+			}
+			if mismatch := checkDiskNames(req, source); mismatch != "" {
+				status.Phase = migrationv1alpha1.VMImportTaskPhaseFailed
+				status.Reason = migrationv1alpha1.ReasonDiskMismatch
+				status.Message = mismatch
+				return status, false, nil
+			}
+		}
+		if coldStartDelay(task, time.Now()) > 0 {
+			status.Phase = migrationv1alpha1.VMImportTaskPhaseScheduled
+			status.Message = "waiting for the scheduled start"
+			return status, true, nil
+		}
+	}
+
 	migration, err := r.ensureMigration(ctx, task, name)
 	if err != nil {
 		return status, false, err
@@ -277,12 +317,19 @@ func (r *VMImportTaskReconciler) reconcileVM(
 
 	done, progress, message := migrationProgress(migration)
 	status.Progress = progress
+	if isWarm(task) {
+		status.SyncedAt = lastPrecopy(migration)
+	}
 	switch {
 	case message != "" && !done:
 		status.Phase = migrationv1alpha1.VMImportTaskPhaseFailed
 		status.Reason = migrationv1alpha1.ReasonTransferFailed
 		status.Message = message
 		return status, false, nil
+	case !done && awaitingCutover(task, time.Now()):
+		status.Phase = migrationv1alpha1.VMImportTaskPhaseSyncing
+		status.Message = "copying the disks while the source VM runs, until the cutover"
+		return status, true, nil
 	case !done:
 		status.Phase = migrationv1alpha1.VMImportTaskPhaseTransferring
 		status.Message = ""
@@ -322,6 +369,10 @@ func (r *VMImportTaskReconciler) reconcileVM(
 func (r *VMImportTaskReconciler) resolveStorageClass(ctx context.Context, task *migrationv1alpha1.VMImportTask) (string, error) {
 	name := task.Spec.StorageClass
 	origin := "spec.storageClass"
+	if name == "" {
+		name = r.StorageClass
+		origin = "the default for imports"
+	}
 	if name == "" {
 		list := &storagev1.StorageClassList{}
 		if err := r.List(ctx, list); err != nil {
@@ -430,10 +481,19 @@ func (r *VMImportTaskReconciler) pending(ctx context.Context, task *migrationv1a
 // and no such label. A failure here releases the task anyway, because a task
 // that cannot be deleted is worse than a volume that has to be removed by hand,
 // and the leftover is named in the log either way.
+//
+// An import deleted before it succeeded is also relieved of what its handoff
+// had begun, see discardHandoff.
 func (r *VMImportTaskReconciler) finalize(ctx context.Context, task *migrationv1alpha1.VMImportTask) (ctrl.Result, error) {
 	logger := log.FromContext(ctx)
 
 	if controllerutil.ContainsFinalizer(task, migrationv1alpha1.TaskFinalizer) {
+		if err := r.discardHandoff(ctx, task); apierrors.IsConflict(err) {
+			return ctrl.Result{Requeue: true}, nil
+		} else if err != nil {
+			logger.Error(err, "could not clean up after an unfinished handoff; releasing the task regardless",
+				"task", task.Name, "namespace", task.Namespace)
+		}
 		if err := r.deleteTransferVolumes(ctx, task); err != nil {
 			logger.Error(err, "could not remove every transfer volume; releasing the task regardless",
 				"task", task.Name, "namespace", task.Namespace)
@@ -525,8 +585,10 @@ func aggregatePhase(statuses []migrationv1alpha1.VMImportStatus) migrationv1alph
 	rank := map[migrationv1alpha1.VMImportTaskPhase]int{
 		migrationv1alpha1.VMImportTaskPhasePending:      0,
 		migrationv1alpha1.VMImportTaskPhaseValidating:   1,
-		migrationv1alpha1.VMImportTaskPhaseTransferring: 2,
-		migrationv1alpha1.VMImportTaskPhaseCreating:     3,
+		migrationv1alpha1.VMImportTaskPhaseScheduled:    2,
+		migrationv1alpha1.VMImportTaskPhaseSyncing:      3,
+		migrationv1alpha1.VMImportTaskPhaseTransferring: 4,
+		migrationv1alpha1.VMImportTaskPhaseCreating:     5,
 	}
 	for _, s := range statuses {
 		switch s.Phase {

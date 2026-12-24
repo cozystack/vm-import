@@ -1,1 +1,1 @@
-ghcr.io/cozystack/cozystack/forklift-populator-controller:latest
+ghcr.io/cozystack/vm-import/forklift-populator-controller:main@sha256:45978a55dd17f7f50844f4c05e8cf8438fa8a1e787c9e0c51e69c03306818d5f

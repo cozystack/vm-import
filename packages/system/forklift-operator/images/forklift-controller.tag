@@ -1,1 +1,1 @@
-ghcr.io/cozystack/cozystack/forklift-controller:latest
+ghcr.io/cozystack/vm-import/forklift-controller:main@sha256:cd596329590a0c21b3c79ca4d237a0c7e5874aecbe41379090bb931758b900ce

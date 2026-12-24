@@ -36,8 +36,8 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
-	migrationv1alpha1 "github.com/cozystack/cozystack/api/migration/v1alpha1"
-	"github.com/cozystack/cozystack/internal/migrationcontroller"
+	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
+	"github.com/cozystack/vm-import/internal/migrationcontroller"
 )
 
 var (
@@ -69,6 +69,7 @@ func main() {
 	var secureMetrics bool
 	var enableHTTP2 bool
 	var vddkImage string
+	var storageClass string
 	var forkliftNamespace string
 	var inventoryURL string
 	var tlsOpts []func(*tls.Config)
@@ -83,12 +84,12 @@ func main() {
 		"If set, the metrics endpoint is served securely via HTTPS. Use --metrics-secure=false to use HTTP instead.")
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
+	flag.StringVar(&storageClass, "storage-class", os.Getenv("MIGRATION_STORAGE_CLASS"),
+		"StorageClass of a VMImportTask that names none. Empty uses the cluster default.")
 	flag.StringVar(&vddkImage, "vddk-image", os.Getenv("MIGRATION_VDDK_IMAGE"),
-		"Container image carrying the VMware Virtual Disk Development Kit. Platform "+
-			"configuration, never a tenant value: the image is built from a proprietary "+
-			"SDK that Cozystack cannot ship, so an operator who holds a licence builds it "+
-			"and names it here. Empty means the vSphere import path is unavailable, which "+
-			"vSphere sources report on their own status.")
+		"Image with the VDDK library the vSphere import reads disks with. Platform "+
+			"configuration, never a tenant value. The chart names the LibreVDDK image; "+
+			"without one a vSphere source reports itself unavailable.")
 	flag.StringVar(&forkliftNamespace, "forklift-namespace", envOr("MIGRATION_FORKLIFT_NAMESPACE", "cozy-forklift"),
 		"Namespace Forklift runs in. The controller reads the inventory service's CA "+
 			"from its serving-certificate secret there.")
@@ -177,10 +178,11 @@ func main() {
 	}
 
 	if err = (&migrationcontroller.VMImportTaskReconciler{
-		Client:    mgr.GetClient(),
-		Scheme:    mgr.GetScheme(),
-		Recorder:  mgr.GetEventRecorderFor("migration-controller"),
-		Inventory: inventory,
+		Client:       mgr.GetClient(),
+		Scheme:       mgr.GetScheme(),
+		Recorder:     mgr.GetEventRecorderFor("migration-controller"),
+		Inventory:    inventory,
+		StorageClass: storageClass,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "VMImportTask")
 		os.Exit(1)

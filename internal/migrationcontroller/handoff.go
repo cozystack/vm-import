@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net"
+	"slices"
 	"sort"
 
 	corev1 "k8s.io/api/core/v1"
@@ -19,7 +21,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	migrationv1alpha1 "github.com/cozystack/cozystack/api/migration/v1alpha1"
+	migrationv1alpha1 "github.com/cozystack/vm-import/api/migration/v1alpha1"
 )
 
 // populatedForAnnotation is what makes the handoff free.
@@ -123,11 +125,12 @@ func (r *VMImportTaskReconciler) fulfill(
 		}
 	}
 
-	diskNames := make([]string, 0, len(claims))
+	diskNames, err := r.diskNames(ctx, task, req, vm, name, claims)
+	if err != nil {
+		return nil, err
+	}
 	for i, claim := range claims {
-		diskName := fmt.Sprintf("%s-disk-%d", name, i)
-		diskNames = append(diskNames, diskName)
-		if err := r.adoptVolume(ctx, task, req.ID, claim, diskName); err != nil {
+		if err := r.adoptVolume(ctx, task, req.ID, claim, diskNames[i]); err != nil {
 			return nil, err
 		}
 	}
@@ -254,6 +257,28 @@ func sourceFirmware(vm *unstructured.Unstructured) map[string]any {
 		return map[string]any{"bootloader": "bios"}
 	}
 	return nil
+}
+
+// sourceMAC is the address of the source VM's first network adapter, as
+// Forklift put it on the VirtualMachine it creates, or "" without a usable one.
+func sourceMAC(vm *unstructured.Unstructured) string {
+	interfaces, _, _ := unstructured.NestedSlice(vm.Object, "spec", "template", "spec", "domain", "devices", "interfaces")
+	if len(interfaces) == 0 {
+		return ""
+	}
+	first, _ := interfaces[0].(map[string]any)
+	mac, _ := first["macAddress"].(string)
+	return usableMAC(mac)
+}
+
+// usableMAC returns mac in canonical form, or "" when a VM cannot have it as
+// its own: the import then leaves the address to the platform.
+func usableMAC(mac string) string {
+	hw, err := net.ParseMAC(mac)
+	if err != nil || len(hw) != 6 || hw[0]&1 != 0 || slices.Equal(hw, make(net.HardwareAddr, 6)) {
+		return ""
+	}
+	return hw.String()
 }
 
 // ahciPorts is how many disks the SATA bus can carry: the q35 machine type
@@ -850,8 +875,24 @@ func (r *VMImportTaskReconciler) createVMInstance(
 			spec["instanceType"] = ""
 		}
 	}
-	if req.InstanceProfile != "" {
-		spec["instanceProfile"] = req.InstanceProfile
+	// Always set, empty included. Left out, the chart falls back to its own
+	// default profile, whose minimum memory rejects a smaller source VM.
+	spec["instanceProfile"] = req.InstanceProfile
+
+	if len(req.Networks) > 0 {
+		networks := make([]any, 0, len(req.Networks))
+		for _, network := range req.Networks {
+			networks = append(networks, map[string]any{"name": network.Name})
+		}
+		spec["networks"] = networks
+	}
+
+	mac := req.MACAddress
+	if mac == "" {
+		mac = sourceMAC(vm)
+	}
+	if mac != "" {
+		spec["macAddress"] = mac
 	}
 
 	// Carry the source's boot mode across. Without it a UEFI guest is rendered

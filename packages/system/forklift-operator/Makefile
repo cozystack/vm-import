@@ -1,41 +1,9 @@
-export NAME=forklift-operator
-export NAMESPACE=cozy-forklift
+NAMESPACE := cozy-forklift
 
-# Upstream publishes the Forklift images for linux/amd64 only, and the images
-# built here are re-hosts of them, so an arm64 build has nothing to start from.
-# `override` beats any PLATFORM given on the command line, and
-# hack/build-matrix.sh drops a unit that pins linux/amd64 this way from the
-# arm64 leg. It must precede the include: common-envs.mk expands BUILDX_ARGS
-# immediately.
-override PLATFORM := linux/amd64
-
-include ../../../hack/common-envs.mk
-include ../../../hack/package.mk
-
-# The Forklift images the operator runs on every cluster with VM import
-# enabled, re-hosted in the Cozystack registry (see images/forklift/Dockerfile).
-# Each name is a stage of that Dockerfile and an images/<name>.tag file, which
-# templates/forklift-operator.yaml reads.
-FORKLIFT_IMAGES = forklift-operator forklift-controller forklift-api forklift-validation forklift-populator-controller forklift-ova-proxy
-
-.PHONY: test update image $(addprefix image-,$(FORKLIFT_IMAGES))
+.PHONY: test update
 
 test:
 	helm unittest .
-
-image: $(addprefix image-,$(FORKLIFT_IMAGES))
-
-$(addprefix image-,$(FORKLIFT_IMAGES)): image-%:
-	docker buildx build images/forklift \
-		--target $* \
-		--build-arg FORKLIFT_CHANNEL=$(FORKLIFT_CHANNEL) \
-		$(call image-tags,$*,v$(COZYSTACK_VERSION)) \
-		$(call cache-args,$*) \
-		--metadata-file images/$*.json \
-		$(BUILDX_ARGS)
-	echo "$(REGISTRY)/$*:$(IMAGE_TAG)@$$(yq e '."containerimage.digest"' images/$*.json -o json -r)" \
-		> images/$*.tag
-	rm -f images/$*.json
 
 # Forklift release. Upstream tags container images as `release-2.11`,
 # not `v2.11.x`, so we use that channel here. Bump VERSION to ride
@@ -44,24 +12,27 @@ $(addprefix image-,$(FORKLIFT_IMAGES)): image-%:
 #
 # The channel tag is rebuilt daily and quay.io garbage-collects every digest
 # it moves off, so a quay.io digest pinned here stops resolving within weeks
-# and the operator then sits in ImagePullBackOff. The six images a cluster
-# with VM import runs are therefore built by `make image` as re-hosts in the
-# Cozystack registry and read from images/<name>.tag. The rest are started
+# and the operator then sits in ImagePullBackOff. The images an import
+# runs are therefore re-hosted by `make forklift-images` in the repository root
+# and read from images/<name>.tag. The rest are started
 # only for source types or conversion modes the migration controller never
 # requests (oVirt, OpenStack, OVA, Hyper-V, guest conversion, copy offload,
 # the OpenShift console and CLI download), so they keep their quay.io pins and
 # age with them. must-gather and console-plugin are versioned independently
 # of the operator channel upstream (no release-2.11 tag exists for them), so
 # they carry their own tags (v2.7.1 / release-v2.6.7).
-FORKLIFT_VERSION=v2.11.5
-FORKLIFT_CHANNEL=release-2.11
+# The commit of the channel branch the images were last built from. The manifests
+# must come from it and not from a release tag: the images are ahead of the tag.
+FORKLIFT_COMMIT := 8924800ac7a966dc4f0cf19780cff42d87c9c4c4
 
 update:
 	rm -rf templates
 	mkdir templates
-	git clone --depth 1 --branch $(FORKLIFT_VERSION) https://github.com/kubev2v/forklift.git /tmp/forklift-$(FORKLIFT_VERSION)
-	kubectl kustomize /tmp/forklift-$(FORKLIFT_VERSION)/operator/config/default/ > templates/forklift-operator.yaml
-	rm -rf /tmp/forklift-$(FORKLIFT_VERSION)
+	git init --quiet /tmp/forklift-$(FORKLIFT_COMMIT)
+	git -C /tmp/forklift-$(FORKLIFT_COMMIT) fetch --depth 1 https://github.com/kubev2v/forklift.git $(FORKLIFT_COMMIT)
+	git -C /tmp/forklift-$(FORKLIFT_COMMIT) checkout --quiet FETCH_HEAD
+	kubectl kustomize /tmp/forklift-$(FORKLIFT_COMMIT)/operator/config/default/ > templates/forklift-operator.yaml
+	rm -rf /tmp/forklift-$(FORKLIFT_COMMIT)
 	# Forklift kustomize emits ${VAR} placeholders for images and tunables;
 	# the upstream OLM bundle substitutes them at install time. We don't use
 	# OLM, so we substitute them statically against the kubev2v registry.
@@ -75,7 +46,6 @@ update:
 	sed -i 's|$${MUST_GATHER_IMAGE}|quay.io/kubev2v/forklift-must-gather:v2.7.1@sha256:62eecec1408be00e907fbde6b13be9223fdbca116933ecba85cd87d68d6acfbb|g' templates/forklift-operator.yaml
 	sed -i 's|$${UI_PLUGIN_IMAGE}|quay.io/kubev2v/forklift-console-plugin:release-v2.6.7@sha256:99c34ac714604853f4abf589e1ccddb13cd9eaf1bd1eae2c928c622deb22304d|g' templates/forklift-operator.yaml
 	sed -i 's|$${CLI_DOWNLOAD_IMAGE}|quay.io/kubev2v/forklift-cli-download:release-2.11@sha256:96a2e96f0b4fde84eff6457350ed456f4b45732eaa8a61093be327e9e42a2155|g' templates/forklift-operator.yaml
-	sed -i 's|$${VIRT_V2V_IMAGE}|quay.io/kubev2v/forklift-virt-v2v:release-2.11@sha256:ef42cdfb2c51097be64dd9aff8411a169e2987642a4a8b6e182a71b2ed1a2a33|g' templates/forklift-operator.yaml
 	sed -i 's|$${VIRT_V2V_IMAGE_RHEL9}|quay.io/kubev2v/forklift-virt-v2v-xfs:release-2.11@sha256:6c4cd88ae302bdc427939a8192d8e064bcd29cce38460d1cafef9c0df8012cca|g' templates/forklift-operator.yaml
 	sed -i 's|$${OVIRT_POPULATOR_IMAGE}|quay.io/kubev2v/ovirt-populator:release-2.11@sha256:79ca55180adbb5a26f0cac8e7dcc9f79b70e158e7a722fbbb3e64d17ed44591a|g' templates/forklift-operator.yaml
 	sed -i 's|$${OPENSTACK_POPULATOR_IMAGE}|quay.io/kubev2v/openstack-populator:release-2.11@sha256:f22aff55a325ad9abf3c1f3e4be0ffb9edc6a87603b3c586322657be9bc13b78|g' templates/forklift-operator.yaml
@@ -99,7 +69,7 @@ update:
 	# field descriptions/examples; Helm would try to evaluate them. Escape
 	# every `{{`/`}}` as `{{\`{{\`}}`/`{{\`}}\`}}` so they survive rendering.
 	python3 -c "import sys; p='templates/forklift-operator.yaml'; c=open(p).read(); c=c.replace('{{','XXLEFTXX').replace('}}','{{\`}}\`}}').replace('XXLEFTXX','{{\`{{\`}}'); open(p,'w').write(c)"
-	# Point the six re-hosted images at their .tag files. This runs after the
+	# Point the re-hosted images at their .tag files. This runs after the
 	# escape above, which would otherwise quote the Helm expressions it writes.
 	sed -i 's|$${OPERATOR_IMAGE}|{{ .Files.Get "images/forklift-operator.tag" \| trim }}|g' templates/forklift-operator.yaml
 	sed -i 's|$${CONTROLLER_IMAGE}|{{ .Files.Get "images/forklift-controller.tag" \| trim }}|g' templates/forklift-operator.yaml
@@ -107,3 +77,4 @@ update:
 	sed -i 's|$${VALIDATION_IMAGE}|{{ .Files.Get "images/forklift-validation.tag" \| trim }}|g' templates/forklift-operator.yaml
 	sed -i 's|$${POPULATOR_CONTROLLER_IMAGE}|{{ .Files.Get "images/forklift-populator-controller.tag" \| trim }}|g' templates/forklift-operator.yaml
 	sed -i 's|$${OVA_PROXY_IMAGE}|{{ .Files.Get "images/forklift-ova-proxy.tag" \| trim }}|g' templates/forklift-operator.yaml
+	sed -i 's|$${VIRT_V2V_IMAGE}|{{ .Files.Get "images/forklift-virt-v2v.tag" \| trim }}|g' templates/forklift-operator.yaml

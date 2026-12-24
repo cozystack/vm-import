@@ -2,15 +2,7 @@
 
 Reconciles `forklift.cozystack.io`: `VMImportSource` connections and the `VMImportTask` operations that run over them. Konveyor Forklift is the transfer engine underneath; this controller owns the tenant-facing API, drives Forklift's objects, and turns each finished transfer into a Cozystack `VMDisk` and `VMInstance`.
 
-Opt-in. Add all three packages to `bundles.enabledPackages`:
-
-```yaml
-bundles:
-  enabledPackages:
-  - cozystack.forklift-operator
-  - cozystack.forklift
-  - cozystack.migration-controller
-```
+Installation is described in the [repository README](../../../README.md).
 
 ## Before the first import
 
@@ -21,18 +13,24 @@ Four checks, each of which otherwise fails late and obscurely. All were hit on a
 3. **The vCenter account needs its domain.** `mtv-migration` is rejected as an incorrect username; `mtv-migration@vsphere.local` is not. The engine reports it as a credentials failure either way, which reads like the wrong password.
 4. **The engine's own certificates must be current.** Forklift rotates its serving certificates and updates the secret, but does not restart its pods, so a long-lived deployment can serve a certificate its own published CA no longer matches. The controller verifies that CA and will refuse the connection. `kubectl -n cozy-forklift rollout restart deploy/forklift-controller` resolves it; the same staleness eventually expires the certificate outright.
 
-## Platform configuration
+## The VDDK image
 
-One key, and only for VMware:
+Forklift reads vSphere disks through VMware's virtual disk library. The chart uses [LibreVDDK](https://github.com/AltaStor/LibreVDDK), a free library with the same interface, built by this repository. To use a VMware VDDK build instead, put its image in the package values:
 
 ```yaml
-vmImport:
-  vddkImage: registry.example.com/vddk:8.0.3
+apiVersion: cozystack.io/v1alpha1
+kind: Package
+metadata:
+  name: cozystack.migration-controller
+spec:
+  variant: default
+  components:
+    migration-controller:
+      values:
+        vddkImage: registry.example.com/vddk:8.0.3
 ```
 
-Cozystack neither ships nor mirrors that image: it is built from VMware's proprietary Virtual Disk Development Kit, which we have no licence to redistribute. An operator who holds one builds it, pushes it where the cluster can pull from, and names it here. Only the reference travels to the controller — never a credential.
-
-Leaving it empty is a normal, supported state. A vSphere `VMImportSource` then reports `Ready=False` with reason `VDDKNotConfigured` at the moment it is created, so a tenant learns the path is unavailable at registration rather than watching a transfer die halfway through. Nothing is materialized for such a source — not even its credentials Secret.
+With an empty value a vSphere `VMImportSource` reports `Ready=False` with reason `VDDKNotConfigured` as soon as it is created.
 
 ## What a tenant creates
 
@@ -72,6 +70,41 @@ spec:
     name: web-01
   storageClass: replicated
 ```
+
+To name the disks yourself, list all of them. The IDs are in the source's inventory, see below:
+
+```yaml
+  vms:
+  - id: vm-1234
+    name: web-01
+    disks:
+    - id: "2000"
+      name: web-01-system
+    - id: "2001"
+      name: web-01-data
+```
+
+`networks` attaches the created `VMInstance` to VPCs, the same as its own `networks`. Without it the VM joins the default network. On the cozyplane networking variant a VM's network cannot change after it is created, so name it in the task:
+
+```yaml
+  vms:
+  - id: vm-1234
+    name: web-01
+    networks:
+    - name: backend
+```
+
+The created VM gets the MAC address of the source VM's first network adapter, because the guest's network settings may be tied to it: a netplan that matches the old address leaves the interface down under a new one. `macAddress` next to `name` sets another address. Do not put the source and the imported VM into one layer 2 network while both run. On the cozyplane networking variant a VPC takes one VM with a given address: the second copy of a machine does not start there, and needs a `macAddress` of its own.
+
+### Cold and warm import
+
+`spec.mode: Cold`, the default, shuts the source VM down and copies its disks. With `spec.cutoverAt` the task stays `Scheduled` until that time and does not touch the source VM.
+
+`spec.mode: Warm` copies the disks while the source VM runs and then repeats the copy for changed blocks only. The task is `Syncing` meanwhile, and `status.vms[].syncedAt` says how fresh the copy is. At `spec.cutoverAt` the source VM is shut down and the last changes are copied. Without `cutoverAt` the task keeps syncing until you set it. The source VM needs Changed Block Tracking and must have no snapshots.
+
+### The inventory
+
+The controller keeps the source's VM list in a ConfigMap named after the source, with the size, firmware, power state, MAC address and disks of every VM. Its `vms` key is a JSON array. The list is cut at 900 KiB, and the ConfigMap is annotated when that happens.
 
 Deleting the task removes the migration machinery and leaves `web-01` and its disks in place: they are ordinary Cozystack objects from the moment they exist, and carry no owner reference back to the task. Deleting the source deregisters the connection — its Forklift Provider and projected Secret go with it, and nothing already imported is touched.
 
@@ -115,7 +148,52 @@ Exactly one of these must be set, and the API rejects the object at admission ot
 
 `caCert` is the PEM certificate authority that signed the endpoint's certificate. `insecureSkipVerify: true` turns verification off — convenient in a lab and a poor idea anywhere else, since the credentials above travel over that same connection.
 
-A SHA-1 **thumbprint does not work here**, and this is worth stating plainly because the engine's own error is misleading. Forklift's vSphere provider validation requires `user`, `password`, and either a `cacert` key or `insecureSkipVerify`; given a thumbprint instead it marks the provider `SecretNotValid` with the message "The secret is not valid", which reads like a credentials problem and is not. A thumbprint is what the engine wants for a *direct ESXi host* connection, a path this version does not expose.
+A SHA-1 **thumbprint is never supplied**, on either kind of endpoint, and the field does not exist. Forklift's vSphere provider validation requires `user`, `password`, and either a `cacert` key or `insecureSkipVerify`; given a thumbprint instead it marks the provider `SecretNotValid` with the message "The secret is not valid", which reads like a credentials problem and is not. The thumbprint the disk transfer pins is computed by the engine itself: while it validates the Provider, it reads the certificate the endpoint presents, stores its SHA-1 fingerprint in the Provider's status, and hands that value to the VDDK transfer. A `thumbprint` key in a secret is read only for Forklift's own Host objects, which this API creates solely for `spec.hosts` overrides.
+
+## Importing from a standalone ESXi host
+
+A host that no vCenter manages can be imported from directly. Set `endpoint: esxi` and point `url` at the host's own SDK endpoint:
+
+```yaml
+apiVersion: forklift.cozystack.io/v1alpha1
+kind: VMImportSource
+metadata:
+  name: esxi01
+  namespace: tenant-foo
+spec:
+  type: vsphere
+  endpoint: esxi
+  url: https://esxi01.example.com/sdk
+  credentials:
+    username: root
+    password: "..."
+    insecureSkipVerify: true
+```
+
+The controller passes `sdkEndpoint: esxi` to the Forklift Provider. Forklift checks that the URL agrees with this setting and refuses the connection otherwise, so a vCenter URL with `endpoint: esxi`, or an ESXi URL without it, leaves the source `Ready=False`. Leaving `endpoint` unset means `vcenter`, so every source created before the field existed keeps working unchanged. The field is immutable, because a vCenter and a standalone host identify the same machines differently and a task already pointing at the source would otherwise refer to machines that no longer exist.
+
+The credentials are an account on the host itself, usually `root`; there is no SSO domain to append. The host is the only component involved, serving both the inventory and the disk data, so the address in `url` must be reachable from the worker nodes on TCP 443 and 902 and must not fall inside the cluster's Service CIDR. That is also why `spec.hosts` is rejected at admission for an ESXi source: there is no advertised address to override, and the reachable address belongs in `url`.
+
+For TLS, `insecureSkipVerify: true` is the usual choice, because a standalone host typically presents a self-signed certificate. To verify it instead, put that certificate into `caCert`: for a self-signed certificate the certificate is its own authority. `openssl s_client -connect esxi01.example.com:443 -showcerts </dev/null` prints it. Either way, the thumbprint pinned for the disk transfer is the one the engine reads from the host when it validates the Provider, as described in the previous section.
+
+VM ids on an ESXi host are the host's own managed-object references, which are plain numbers (`1`, `2`, ...) rather than vCenter's `vm-1234`. The source's published inventory lists them, and `govc ls -i` against the host prints them as `VirtualMachine:2`:
+
+```yaml
+apiVersion: forklift.cozystack.io/v1alpha1
+kind: VMImportTask
+metadata:
+  name: import-from-esxi01
+  namespace: tenant-foo
+spec:
+  sourceRef:
+    name: esxi01
+  vms:
+  - id: "2"
+    name: web-01
+  storageClass: replicated
+```
+
+The VDDK image is required exactly as for vCenter: without `vmImport.vddkImage` an ESXi source reports `VDDKNotConfigured`. The account needs the same privileges that the vCenter role below lists; `root` holds them.
 
 ## vCenter privileges
 
@@ -142,7 +220,7 @@ A related trap on the cluster side: if the cluster's Service CIDR overlaps the E
 
 ## Storage
 
-Every disk of a task lands on `spec.storageClass`, or the cluster default when it is omitted. Either way the class must bind `Immediate`.
+Every disk of a task lands on `spec.storageClass`, or, when it is omitted, on the class the package's `storageClass` value names (`replicated` by default). Either way the class must bind `Immediate`.
 
 A `WaitForFirstConsumer` class does not fail an import, it **hangs** it: nothing consumes the claim while CDI populates it, so the transfer waits forever. The controller checks the binding mode before creating anything and fails the task with a message naming the class. On a stock Cozystack install the default class is `local`, which is `WaitForFirstConsumer` — so a task that names no class fails immediately with that explanation. `replicated` qualifies.
 
@@ -178,6 +256,8 @@ Tenants get read and write on both kinds through the standard aggregation labels
 **A task stuck in `Creating` with the transfer finished** usually means the engine reported success without producing anything. A Plan that already has a failed attempt in its history can report `SUCCEEDED` on a retry while creating neither the volume nor the VM; the task surfaces this rather than hanging, and the remedy is a new task (which builds a new Plan) rather than retrying the old one.
 
 **A transfer whose progress sits at 0 for many minutes** is not reported as an error on any of the migration objects. Look at the target namespace's claim events — the usual cause is the VDDK failing to reach an ESXi host, which surfaces there and nowhere else. When it eventually does fail, the message is `Unable to connect to vddk data source: nbd_connect_uri: the server has no export named ''`, which sounds like a missing disk and is almost always an unreachable host address: see [When the cluster cannot reach the ESXi host](#when-the-cluster-cannot-reach-the-esxi-host).
+
+**`GuestToolsIssue`** means the source VM is running without working VMware Tools. Forklift cannot shut such a machine down cleanly and refuses it. Shut it down yourself and create a new task.
 
 **A VM that reports `SecretNotValid` or an authentication failure** on a vCenter source is usually the username, not the password: vCenter wants the SSO domain (`user@vsphere.local`), and rejects a bare account name with the same message it uses for a wrong password.
 

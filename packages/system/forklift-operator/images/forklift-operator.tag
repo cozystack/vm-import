@@ -1,1 +1,1 @@
-ghcr.io/cozystack/cozystack/forklift-operator:latest
+ghcr.io/cozystack/vm-import/forklift-operator:main@sha256:0b5f6a281fc1b275568617a969e001e1e757c997692da671a98afb05838a9adb

@@ -23,7 +23,7 @@ tests:
 
   # quay.io collects every digest the rolling release-2.11 tag moves off, so a
   # quay.io pin for an image the cluster runs broke the install within weeks
-  # (ImagePullBackOff, manifest unknown). The six images every cluster with VM
+  # (ImagePullBackOff, manifest unknown). The seven images every cluster with VM
   # import runs come from the Cozystack re-hosts named in images/*.tag instead.
   # The registry host is not asserted: the build stamps $(REGISTRY), which a
   # nightly mirror rewrites.
