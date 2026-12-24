@@ -94,7 +94,7 @@ To name the disks yourself, list all of them. The IDs are in the source's invent
     - name: backend
 ```
 
-The created VM gets the MAC address of the source VM's first network adapter, because the guest's network settings may be tied to it: a netplan that matches the old address leaves the interface down under a new one. `macAddress` next to `name` sets another address. Do not put the source and the imported VM into one layer 2 network while both run.
+The created VM gets the MAC address of the source VM's first network adapter, because the guest's network settings may be tied to it: a netplan that matches the old address leaves the interface down under a new one. `macAddress` next to `name` sets another address. Do not put the source and the imported VM into one layer 2 network while both run. On the cozyplane networking variant a VPC takes one VM with a given address: the second copy of a machine does not start there, and needs a `macAddress` of its own.
 
 ### Cold and warm import
 
