@@ -118,6 +118,42 @@ tests:
           path: rules
           count: 1
 
+  # The console fetches these CRDs with the user's own token to build its
+  # forms; without the grant only a cluster admin could open them.
+  - it: lets the schemas of the VM import be read, by name only
+    templates:
+      - templates/tenant-clusterroles.yaml
+    documentSelector:
+      path: rules[0].apiGroups[0]
+      value: apiextensions.k8s.io
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["apiextensions.k8s.io"]
+              resources: ["customresourcedefinitions"]
+              resourceNames:
+                - vmimportsources.forklift.cozystack.io
+                - vmimporttasks.forklift.cozystack.io
+              verbs: ["get"]
+
+  - it: binds the schema access to every signed-in user
+    templates:
+      - templates/tenant-clusterroles.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRoleBinding
+    asserts:
+      - equal:
+          path: roleRef.name
+          value: cozy:migration:schemas
+      - contains:
+          path: subjects
+          content:
+            apiGroup: rbac.authorization.k8s.io
+            kind: Group
+            name: system:authenticated
+
   - it: aggregates write access into the tenant admin role
     templates:
       - templates/tenant-clusterroles.yaml

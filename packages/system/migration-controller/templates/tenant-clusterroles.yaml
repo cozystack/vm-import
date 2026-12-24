@@ -71,3 +71,34 @@ rules:
   - update
   - patch
   - delete
+---
+# == VM import schemas ==
+# The console builds the source and task forms from these CRDs with the user's
+# own token. Tenant roles are bound by RoleBindings, which cannot authorize a
+# cluster-scoped get, so the read is granted to every signed-in user, by name.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cozy:migration:schemas
+rules:
+- apiGroups: ["apiextensions.k8s.io"]
+  resources:
+  - customresourcedefinitions
+  resourceNames:
+  - vmimportsources.forklift.cozystack.io
+  - vmimporttasks.forklift.cozystack.io
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cozy:migration:schemas
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cozy:migration:schemas
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: system:authenticated
