@@ -76,8 +76,7 @@ func (r *VMImportTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	// Claimed before any scaffolding is created, so a task deleted mid-transfer
 	// still gets its volumes cleaned up.
 	if !controllerutil.ContainsFinalizer(task, migrationv1alpha1.TaskFinalizer) {
-		controllerutil.AddFinalizer(task, migrationv1alpha1.TaskFinalizer)
-		if err := r.Update(ctx, task); err != nil {
+		if err := patchFinalizers(ctx, r.Client, task, func() { controllerutil.AddFinalizer(task, migrationv1alpha1.TaskFinalizer) }); err != nil {
 			if apierrors.IsConflict(err) {
 				return ctrl.Result{Requeue: true}, nil
 			}
@@ -507,8 +506,7 @@ func (r *VMImportTaskReconciler) finalize(ctx context.Context, task *migrationv1
 			logger.Error(err, "could not remove every transfer volume; releasing the task regardless",
 				"task", task.Name, "namespace", task.Namespace)
 		}
-		controllerutil.RemoveFinalizer(task, migrationv1alpha1.TaskFinalizer)
-		if err := r.Update(ctx, task); err != nil {
+		if err := patchFinalizers(ctx, r.Client, task, func() { controllerutil.RemoveFinalizer(task, migrationv1alpha1.TaskFinalizer) }); err != nil {
 			if apierrors.IsConflict(err) || apierrors.IsNotFound(err) {
 				return ctrl.Result{}, nil
 			}

@@ -70,8 +70,7 @@ func (r *VMImportSourceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		return r.finalize(ctx, src)
 	}
 	if !controllerutil.ContainsFinalizer(src, migrationv1alpha1.SourceFinalizer) {
-		controllerutil.AddFinalizer(src, migrationv1alpha1.SourceFinalizer)
-		if err := r.Update(ctx, src); err != nil {
+		if err := patchFinalizers(ctx, r.Client, src, func() { controllerutil.AddFinalizer(src, migrationv1alpha1.SourceFinalizer) }); err != nil {
 			if apierrors.IsConflict(err) {
 				return ctrl.Result{Requeue: true}, nil
 			}
@@ -178,8 +177,7 @@ func (r *VMImportSourceReconciler) finalize(ctx context.Context, src *migrationv
 		return ctrl.Result{RequeueAfter: ConnectionRequeue}, nil
 	}
 
-	controllerutil.RemoveFinalizer(src, migrationv1alpha1.SourceFinalizer)
-	if err := r.Update(ctx, src); err != nil && !apierrors.IsNotFound(err) {
+	if err := patchFinalizers(ctx, r.Client, src, func() { controllerutil.RemoveFinalizer(src, migrationv1alpha1.SourceFinalizer) }); err != nil && !apierrors.IsNotFound(err) {
 		if apierrors.IsConflict(err) {
 			return ctrl.Result{Requeue: true}, nil
 		}

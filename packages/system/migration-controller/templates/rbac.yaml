@@ -10,7 +10,7 @@ rules:
 # is immutable on admission anyway.
 - apiGroups: ["forklift.cozystack.io"]
   resources: ["vmimportsources", "vmimporttasks"]
-  verbs: ["get", "list", "watch", "update"]
+  verbs: ["get", "list", "watch", "patch"]
 - apiGroups: ["forklift.cozystack.io"]
   resources: ["vmimportsources/status", "vmimporttasks/status"]
   verbs: ["get", "update", "patch"]
