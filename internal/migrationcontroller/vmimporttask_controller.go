@@ -263,34 +263,43 @@ func (r *VMImportTaskReconciler) reconcileVM(
 		return status, false, nil
 	}
 
+	// A copy that runs is followed by its Migration, whatever the Plan and the
+	// inventory say meanwhile: Forklift retries through a lost connection on
+	// its own, and the maps were complete when the copy began.
+	copying := status.Phase == migrationv1alpha1.VMImportTaskPhaseTransferring ||
+		status.Phase == migrationv1alpha1.VMImportTaskPhaseSyncing
+
 	// Fill the maps from this VM's actual topology, read out of Forklift's
 	// inventory. This cannot be done from the Plan's own conditions: those name
 	// the VMs that are unmapped, never the networks or datastores they use.
 	// Scoped to this VM so a bad reference fails it alone (see sourceTopology).
-	if learned, err := r.populateMaps(ctx, task, src, req); err != nil {
+	if !copying {
+		learned, err := r.populateMaps(ctx, task, src, req)
 		if nf, ok := errors.AsType[*notFoundError](err); ok {
 			status.Phase = migrationv1alpha1.VMImportTaskPhaseFailed
 			status.Reason = migrationv1alpha1.ReasonVMNotFound
 			status.Message = nf.Error()
 			return status, false, nil
 		}
-		return status, false, err
-	} else if learned {
-		status.Phase = migrationv1alpha1.VMImportTaskPhaseValidating
-		status.Message = "completing the network and storage maps from the source inventory"
-		return status, true, nil
+		if err != nil {
+			return status, false, err
+		}
+		if learned {
+			status.Phase = migrationv1alpha1.VMImportTaskPhaseValidating
+			status.Message = "completing the network and storage maps from the source inventory"
+			return status, true, nil
+		}
 	}
 
-	if !planReady(plan) {
+	if !copying && !planReady(plan) {
 		status.Phase = migrationv1alpha1.VMImportTaskPhaseValidating
-		status.Message = "waiting for Forklift to validate the plan"
+		status.Message = planWaitMessage(plan)
 		return status, true, nil
 	}
 
 	// Both checks belong before the Migration exists: creating it is what
 	// touches the source VM.
-	if status.Phase != migrationv1alpha1.VMImportTaskPhaseTransferring &&
-		status.Phase != migrationv1alpha1.VMImportTaskPhaseSyncing {
+	if !copying {
 		if len(req.Disks) > 0 {
 			source, err := r.inventoryVM(ctx, task, req.ID)
 			if err != nil {
