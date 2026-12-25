@@ -55,7 +55,11 @@ func TestCreateVMInstanceSetsNetworks(t *testing.T) {
 	r := &VMImportTaskReconciler{Client: c}
 	task := &migrationv1alpha1.VMImportTask{}
 	task.Name, task.Namespace, task.UID = "t", "ns", "uid"
-	req := &migrationv1alpha1.VMImportRequest{ID: "vm-1", Networks: []migrationv1alpha1.VMImportNetwork{{Name: "backend"}}}
+	req := &migrationv1alpha1.VMImportRequest{
+		ID:             "vm-1",
+		PrimaryNetwork: &migrationv1alpha1.VMImportNetwork{Name: "frontend"},
+		Networks:       []migrationv1alpha1.VMImportNetwork{{Name: "backend"}},
+	}
 	vm := &unstructured.Unstructured{Object: map[string]any{}}
 	if err := r.createVMInstance(t.Context(), task, req, "web", vm, []string{"d"}); err != nil {
 		t.Fatal(err)
@@ -63,6 +67,10 @@ func TestCreateVMInstanceSetsNetworks(t *testing.T) {
 	got := newObject(vmInstanceGVK)
 	if err := c.Get(t.Context(), types.NamespacedName{Namespace: "ns", Name: "web"}, got); err != nil {
 		t.Fatal(err)
+	}
+	primary, _, err := unstructured.NestedString(got.Object, "spec", "primaryNetwork", "name")
+	if err != nil || primary != "frontend" {
+		t.Errorf("primaryNetwork.name = %q, err %v", primary, err)
 	}
 	networks, _, err := unstructured.NestedSlice(got.Object, "spec", "networks")
 	if err != nil || len(networks) != 1 || networks[0].(map[string]any)["name"] != "backend" {

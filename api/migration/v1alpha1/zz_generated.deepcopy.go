@@ -136,6 +136,11 @@ func (in *VMImportRequest) DeepCopyInto(out *VMImportRequest) {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
 	}
+	if in.PrimaryNetwork != nil {
+		in, out := &in.PrimaryNetwork, &out.PrimaryNetwork
+		*out = new(VMImportNetwork)
+		**out = **in
+	}
 	if in.Networks != nil {
 		in, out := &in.Networks, &out.Networks
 		*out = make([]VMImportNetwork, len(*in))
