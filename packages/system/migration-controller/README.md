@@ -84,12 +84,14 @@ To name the disks yourself, list all of them. The IDs are in the source's invent
       name: web-01-data
 ```
 
-`networks` attaches the created `VMInstance` to VPCs, the same as its own `networks`. Without it the VM joins the default network. On the cozyplane networking variant a VM's network cannot change after it is created, so name it in the task:
+`primaryNetwork` puts the primary interface of the created `VMInstance` into a VPC, the same as its own `primaryNetwork`. Without it the VM joins the default network. It needs the cozyplane networking variant, where a VM's primary network cannot change after it is created, so name it in the task. `networks` adds further interfaces, one per VPC:
 
 ```yaml
   vms:
   - id: vm-1234
     name: web-01
+    primaryNetwork:
+      name: frontend
     networks:
     - name: backend
 ```

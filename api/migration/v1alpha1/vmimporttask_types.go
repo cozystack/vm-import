@@ -209,10 +209,16 @@ type VMImportRequest struct {
 	// +listMapKey=id
 	Disks []VMImportDisk `json:"disks,omitempty"`
 
-	// Networks the created VMInstance is attached to, the same as its own
-	// `networks`. Empty is the default network. On the cozyplane networking
-	// variant the network of a VM cannot change after it is created, so it
-	// has to be named here.
+	// PrimaryNetwork is the network of the created VMInstance's primary
+	// interface, the one with the default route, the same as its own
+	// `primaryNetwork`. Empty is the default network. It needs the cozyplane
+	// networking variant, where it cannot change after the VM is created, so
+	// it has to be named here.
+	// +optional
+	PrimaryNetwork *VMImportNetwork `json:"primaryNetwork,omitempty"`
+
+	// Networks the created VMInstance is attached to besides its primary one,
+	// each through an interface of its own, the same as its own `networks`.
 	// +optional
 	// +listType=atomic
 	Networks []VMImportNetwork `json:"networks,omitempty"`

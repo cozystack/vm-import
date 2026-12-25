@@ -203,10 +203,8 @@ spec:
                       type: string
                     networks:
                       description: |-
-                        Networks the created VMInstance is attached to, the same as its own
-                        `networks`. Empty is the default network. On the cozyplane networking
-                        variant the network of a VM cannot change after it is created, so it
-                        has to be named here.
+                        Networks the created VMInstance is attached to besides its primary one,
+                        each through an interface of its own, the same as its own `networks`.
                       items:
                         description: VMImportNetwork names a network of the created
                           VMInstance.
@@ -220,6 +218,21 @@ spec:
                         type: object
                       type: array
                       x-kubernetes-list-type: atomic
+                    primaryNetwork:
+                      description: |-
+                        PrimaryNetwork is the network of the created VMInstance's primary
+                        interface, the one with the default route, the same as its own
+                        `primaryNetwork`. Empty is the default network. It needs the cozyplane
+                        networking variant, where it cannot change after the VM is created, so
+                        it has to be named here.
+                      properties:
+                        name:
+                          description: Name of the VirtualPrivateCloud.
+                          minLength: 1
+                          type: string
+                      required:
+                      - name
+                      type: object
                   required:
                   - id
                   type: object

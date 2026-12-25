@@ -450,12 +450,39 @@ func planCriticalCondition(plan *unstructured.Unstructured) string {
 		if ctype == "NetworkMapNotReady" || ctype == "StorageMapNotReady" {
 			continue
 		}
+		if providerNotReady(ctype) {
+			continue
+		}
 		critical = append(critical, fmt.Sprintf("%s: %s", ctype, message))
 	}
 	if len(critical) == 0 {
 		return ""
 	}
 	return strings.Join(critical, "; ")
+}
+
+// providerNotReady reports whether a Plan condition says that a Provider is
+// not ready. Forklift tests the connection again and again, and a source that
+// misses one test comes back, so this holds an import and does not fail it.
+func providerNotReady(conditionType string) bool {
+	return conditionType == "SourceProviderNotReady" || conditionType == "DestinationProviderNotReady"
+}
+
+// planWaitMessage says what a Plan that is not ready waits for.
+func planWaitMessage(plan *unstructured.Unstructured) string {
+	conditions, _, _ := unstructured.NestedSlice(plan.Object, "status", "conditions")
+	for _, raw := range conditions {
+		cond, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		ctype, _, _ := unstructured.NestedString(cond, "type")
+		status, _, _ := unstructured.NestedString(cond, "status")
+		if status == "True" && providerNotReady(ctype) {
+			return "waiting for the connection to the source to be ready"
+		}
+	}
+	return "waiting for Forklift to validate the plan"
 }
 
 // planReady reports whether Forklift considers the Plan runnable.

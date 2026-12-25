@@ -879,6 +879,9 @@ func (r *VMImportTaskReconciler) createVMInstance(
 	// default profile, whose minimum memory rejects a smaller source VM.
 	spec["instanceProfile"] = req.InstanceProfile
 
+	if req.PrimaryNetwork != nil {
+		spec["primaryNetwork"] = map[string]any{"name": req.PrimaryNetwork.Name}
+	}
 	if len(req.Networks) > 0 {
 		networks := make([]any, 0, len(req.Networks))
 		for _, network := range req.Networks {
